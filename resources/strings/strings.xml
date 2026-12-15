@@ -1,0 +1,28 @@
+<resources>
+    <string id="AppName">Stratos Chrono</string>
+
+    <string id="ThemeTitle">Color Theme</string>
+    <string id="ThemeObsidian">Obsidian Nocturne</string>
+    <string id="ThemeAlabaster">Nordic Alabaster</string>
+    <string id="ThemeAviation">Aviation Stealth</string>
+    <string id="ThemeSolaris">Solaris Titanium</string>
+
+    <string id="ForecastStepTitle">Forecast Horizon</string>
+    <string id="Step3h">12 Hours (+3h/+6h/+9h/+12h)</string>
+    <string id="Step2h">8 Hours (+2h/+4h/+6h/+8h)</string>
+
+    <string id="TempUnitTitle">Temperature Units</string>
+    <string id="UnitSystem">Use Watch System Setting</string>
+    <string id="UnitCelsius">Celsius (C)</string>
+    <string id="UnitFahrenheit">Fahrenheit (F)</string>
+
+    <string id="WindUnitTitle">Wind Speed Units</string>
+    <string id="WindKmh">km/h</string>
+    <string id="WindMph">mph</string>
+    <string id="WindMs">m/s</string>
+    <string id="WindKts">knots</string>
+
+    <string id="ShowSecondsTitle">Show Sweeping Second Hand</string>
+    <string id="ShowDigitalTimeTitle">Show Upper Digital Time Bridge</string>
+    <string id="AodShowWeatherTitle">Show Compact Weather in AOD</string>
+</resources>

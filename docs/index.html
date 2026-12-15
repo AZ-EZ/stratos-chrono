@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Stratos Chrono" />
+  <meta name="theme-color" content="#04070D" />
+  <title>Stratos Chrono — Interactive Watch Face Simulator (AZwatchfaces)</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #04070D;
+      --card: #0C1322;
+      --border: #1E2C45;
+      --text: #F8FAFC;
+      --muted: #94A3B8;
+      --accent: #38BDF8;
+      --amber: #F59E0B;
+      --alert: #FF4D4D;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      background: radial-gradient(circle at 50% 0%, #0F192E 0%, var(--bg) 70%);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+    }
+    header {
+      text-align: center;
+      max-width: 560px;
+    }
+    header h1 {
+      margin: 0;
+      font-size: 1.25rem;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      font-weight: 700;
+    }
+    header p {
+      margin: 4px 0 0;
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    .bezel-wrap {
+      position: relative;
+      padding: 16px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 30% 25%, #2B3648 0%, #101723 55%, #070A10 100%);
+      box-shadow:
+        0 20px 55px rgba(0, 0, 0, 0.75),
+        inset 0 2px 4px rgba(255, 255, 255, 0.12),
+        inset 0 -3px 8px rgba(0, 0, 0, 0.8);
+      border: 2px solid #26344B;
+    }
+    canvas#watchCanvas {
+      display: block;
+      width: min(76vw, 340px);
+      height: min(76vw, 340px);
+      border-radius: 50%;
+      background: #000;
+      box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.85);
+    }
+    .controls {
+      width: 100%;
+      max-width: 520px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px;
+      display: grid;
+      gap: 12px;
+    }
+    .row {
+      display: grid;
+      gap: 6px;
+    }
+    .row-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+    .pill-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    button.pill {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: #080E1A;
+      color: var(--text);
+      border-radius: 999px;
+      padding: 7px 12px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: border-color 0.15s, background-color 0.15s;
+      touch-action: manipulation;
+    }
+    button.pill[aria-pressed="true"] {
+      border-color: var(--accent);
+      background: rgba(56, 189, 248, 0.18);
+      color: #E0F2FE;
+    }
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--accent);
+    }
+    .meta-footer {
+      max-width: 520px;
+      font-size: 0.75rem;
+      color: var(--muted);
+      text-align: center;
+      line-height: 1.45;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Stratos Chrono</h1>
+    <p>AZwatchfaces · Garmin Connect IQ Dual-Engine Simulator (iPhone &amp; Desktop)</p>
+  </header>
+
+  <div class="bezel-wrap">
+    <canvas id="watchCanvas" width="454" height="454" aria-label="Stratos Chrono interactive watch face"></canvas>
+  </div>
+
+  <section class="controls" aria-label="Simulator controls">
+    <div class="row">
+      <div class="row-header"><span>Theme</span><span id="themeLabel">Obsidian Nocturne</span></div>
+      <div class="pill-group" id="themeGroup">
+        <button class="pill" data-theme="0" aria-pressed="true">Obsidian</button>
+        <button class="pill" data-theme="1" aria-pressed="false">Alabaster</button>
+        <button class="pill" data-theme="2" aria-pressed="false">Aviation</button>
+        <button class="pill" data-theme="3" aria-pressed="false">Solaris</button>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="row-header"><span>Weather Scenario</span><span id="scenLabel">Afternoon Storm Front</span></div>
+      <div class="pill-group" id="scenGroup">
+        <button class="pill" data-scen="storm" aria-pressed="true">Storm Front</button>
+        <button class="pill" data-scen="alpine" aria-pressed="false">Alpine Clear</button>
+        <button class="pill" data-scen="gale" aria-pressed="false">Coastal Gale</button>
+        <button class="pill" data-scen="snow" aria-pressed="false">Highland Snow</button>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="row-header"><span>Display &amp; Horizon</span><span id="modeLabel">AMOLED 454px · +3h</span></div>
+      <div class="pill-group">
+        <button class="pill" id="btnAmoled" data-mode="amoled" aria-pressed="true">AMOLED 454</button>
+        <button class="pill" id="btnAod" data-mode="aod" aria-pressed="false">AMOLED AOD</button>
+        <button class="pill" id="btnMip" data-mode="mip" aria-pressed="false">MIP 260 (64-Col)</button>
+        <button class="pill" id="btnStep" aria-pressed="false">+2h Step</button>
+        <button class="pill" id="btnLive" aria-pressed="true">Live 1Hz</button>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="row-header"><span>Time Scrubber</span><span id="timeReadout">Live Clock</span></div>
+      <input id="timeSlider" type="range" min="0" max="1439" value="610" aria-label="Time of day in minutes" />
+    </div>
+  </section>
+
+  <p class="meta-footer">
+    Open in iPhone Safari and tap <strong>Share → Add to Home Screen</strong> to use as a full-screen preview.
+    Features openwork Dauphine hands, avionics split-bracket digital chrono, 4-sector radial retrograde meteo-fan, circular wind compass, HR+Zone, barometric storm-drop detector, steps, Body Battery, and watch battery endurance.
+  </p>
+
+  <script>
+    const canvas = document.getElementById("watchCanvas");
+    const ctx = canvas.getContext("2d");
+
+    const THEMES = [
+      { name: "Obsidian Nocturne", bg: "#04070D", dialRing: "#121B2E", dialInner: "#0A101D", dialCenter: "#111C33", panelBg: "#0E1728", border: "#263856", tickMajor: "#E2E8F0", tickMinor: "#475569", textPrimary: "#F8FAFC", textSecondary: "#A6B6CC", textMuted: "#7C90AB", accentPrimary: "#38BDF8", accentSecondary: "#F59E0B", accentAlert: "#FF4D4D", accentGood: "#22C55E", handLight: "#F1F5F9", handShadow: "#64748B", handLume: "#E0F2FE", secondHand: "#FF5A36", precipColor: "#0EA5E9", solarArc: "#FBBF24", shadowCol: "#020306" },
+      { name: "Nordic Alabaster", bg: "#E8EEF5", dialRing: "#D5DFE9", dialInner: "#F8FAFC", dialCenter: "#FFFFFF", panelBg: "#E2E8F0", border: "#94A3B8", tickMajor: "#0F172A", tickMinor: "#94A3B8", textPrimary: "#0F172A", textSecondary: "#334155", textMuted: "#475569", accentPrimary: "#0284C7", accentSecondary: "#D97706", accentAlert: "#DC2626", accentGood: "#16A34A", handLight: "#1E293B", handShadow: "#64748B", handLume: "#0F172A", secondHand: "#EA580C", precipColor: "#0284C7", solarArc: "#D97706", shadowCol: "#94A3B8" },
+      { name: "Aviation Stealth", bg: "#040705", dialRing: "#111C15", dialInner: "#09100B", dialCenter: "#101C14", panelBg: "#0E1912", border: "#243D2D", tickMajor: "#DCFCE7", tickMinor: "#3F624D", textPrimary: "#ECFDF5", textSecondary: "#86EFAC", textMuted: "#6EE7B7", accentPrimary: "#4ADE80", accentSecondary: "#FBBF24", accentAlert: "#EF4444", accentGood: "#22C55E", handLight: "#DCFCE7", handShadow: "#3F624D", handLume: "#86EFAC", secondHand: "#F59E0B", precipColor: "#2DD4BF", solarArc: "#FBBF24", shadowCol: "#010302" },
+      { name: "Solaris Titanium", bg: "#080604", dialRing: "#1D1610", dialInner: "#130E0A", dialCenter: "#1F1710", panelBg: "#1A130D", border: "#453424", tickMajor: "#F5DEB3", tickMinor: "#6E563D", textPrimary: "#FFF8EB", textSecondary: "#D6C3A5", textMuted: "#A89070", accentPrimary: "#E5A952", accentSecondary: "#F97316", accentAlert: "#FB7185", accentGood: "#84CC16", handLight: "#F5D799", handShadow: "#8C6B38", handLume: "#FFF3D6", secondHand: "#FB7185", precipColor: "#D97706", solarArc: "#FBBF24", shadowCol: "#030201" },
+    ];
+
+    const MIP_THEMES = [
+      { bg: "#000000", dialRing: "#000055", dialInner: "#000000", dialCenter: "#000000", panelBg: "#000000", border: "#555555", tickMajor: "#FFFFFF", tickMinor: "#555555", textPrimary: "#FFFFFF", textSecondary: "#AAAAAA", textMuted: "#AAAAAA", accentPrimary: "#00AAFF", accentSecondary: "#FFAA00", accentAlert: "#FF0000", accentGood: "#00FF00", handLight: "#FFFFFF", handShadow: "#AAAAAA", handLume: "#FFFFFF", secondHand: "#FF5500", precipColor: "#00AAFF", solarArc: "#FFAA00", shadowCol: "#000000" },
+      { bg: "#FFFFFF", dialRing: "#AAAAAA", dialInner: "#FFFFFF", dialCenter: "#FFFFFF", panelBg: "#FFFFFF", border: "#555555", tickMajor: "#000000", tickMinor: "#555555", textPrimary: "#000000", textSecondary: "#000000", textMuted: "#555555", accentPrimary: "#0055AA", accentSecondary: "#FF5500", accentAlert: "#AA0000", accentGood: "#00AA00", handLight: "#000000", handShadow: "#555555", handLume: "#000000", secondHand: "#FF5500", precipColor: "#0055FF", solarArc: "#FFAA00", shadowCol: "#AAAAAA" },
+      { bg: "#000000", dialRing: "#005500", dialInner: "#000000", dialCenter: "#000000", panelBg: "#000000", border: "#00AA55", tickMajor: "#AAFFAA", tickMinor: "#00AA55", textPrimary: "#FFFFFF", textSecondary: "#55FF55", textMuted: "#55FF55", accentPrimary: "#55FF55", accentSecondary: "#FFAA00", accentAlert: "#FF0000", accentGood: "#00FF00", handLight: "#AAFFAA", handShadow: "#00AA55", handLume: "#FFFFFF", secondHand: "#FFAA00", precipColor: "#00AAFF", solarArc: "#FFAA00", shadowCol: "#000000" },
+      { bg: "#000000", dialRing: "#555500", dialInner: "#000000", dialCenter: "#000000", panelBg: "#000000", border: "#AA5500", tickMajor: "#FFFFAA", tickMinor: "#AA5500", textPrimary: "#FFFFFF", textSecondary: "#FFFFAA", textMuted: "#AAAAAA", accentPrimary: "#FFAA00", accentSecondary: "#FF5500", accentAlert: "#FF5555", accentGood: "#55FF55", handLight: "#FFFFAA", handShadow: "#AA5500", handLume: "#FFFFFF", secondHand: "#FF5555", precipColor: "#FFAA00", solarArc: "#FFAA00", shadowCol: "#000000" },
+    ];
+
+    const SCENARIOS = {
+      storm: {
+        name: "Afternoon Storm Front", cond: "PT_CLOUDY", condLbl: "P CLD", temp: 14, hi: 18, lo: 8,
+        windDeg: 315, windLbl: "NW 18", hr: 68, hrZone: 2, baro: 1006, baroDir: -2, storm: true,
+        steps: "8420 STP", stepRatio: 0.84, bb: 78, bat: 84, batDays: 9, alert: "STM 16h 80%",
+        sectors: [
+          { off: 3, temp: 17, precip: 15, cond: "CLEAR" },
+          { off: 6, temp: 15, precip: 80, cond: "STORM", alert: true },
+          { off: 9, temp: 11, precip: 60, cond: "RAIN" },
+          { off: 12, temp: 9, precip: 20, cond: "CLOUDY" },
+        ]
+      },
+      alpine: {
+        name: "Alpine Clear Morning", cond: "CLEAR", condLbl: "CLR", temp: 2, hi: 9, lo: -3,
+        windDeg: 45, windLbl: "NE 12", hr: 54, hrZone: 1, baro: 1024, baroDir: 1, storm: false,
+        steps: "12.4k STP", stepRatio: 1.0, bb: 94, bat: 91, batDays: 12, alert: "CLR",
+        sectors: [
+          { off: 3, temp: 6, precip: 0, cond: "CLEAR" },
+          { off: 6, temp: 9, precip: 5, cond: "PT_CLOUDY" },
+          { off: 9, temp: 5, precip: 10, cond: "PT_CLOUDY" },
+          { off: 12, temp: 1, precip: 0, cond: "CLEAR" },
+        ]
+      },
+      gale: {
+        name: "Coastal Gale & Squall", cond: "RAIN", condLbl: "RAIN", temp: 11, hi: 13, lo: 7,
+        windDeg: 245, windLbl: "WSW 42", hr: 138, hrZone: 3, baro: 998, baroDir: -1, storm: true,
+        steps: "6190 STP", stepRatio: 0.62, bb: 61, bat: 42, batDays: 4, alert: "15h 90%",
+        sectors: [
+          { off: 3, temp: 12, precip: 90, cond: "RAIN", alert: true },
+          { off: 6, temp: 10, precip: 75, cond: "RAIN" },
+          { off: 9, temp: 9, precip: 35, cond: "CLOUDY" },
+          { off: 12, temp: 8, precip: 15, cond: "PT_CLOUDY" },
+        ]
+      },
+      snow: {
+        name: "Highland Powder Snow", cond: "SNOW", condLbl: "SNOW", temp: -4, hi: -1, lo: -9,
+        windDeg: 350, windLbl: "N 24", hr: 158, hrZone: 4, baro: 1011, baroDir: 0, storm: false,
+        steps: "14.8k STP", stepRatio: 1.0, bb: 49, bat: 67, batDays: 7, alert: "SNW 70%",
+        sectors: [
+          { off: 3, temp: -3, precip: 70, cond: "SNOW", alert: true },
+          { off: 6, temp: -5, precip: 55, cond: "SNOW" },
+          { off: 9, temp: -7, precip: 25, cond: "CLOUDY" },
+          { off: 12, temp: -8, precip: 10, cond: "CLEAR" },
+        ]
+      }
+    };
+
+    const state = { themeId: 0, scenKey: "storm", mode: "amoled", stepHours: 3, live: true, manualMin: 610 };
+
+    function thermalColor(tempC, isMip) {
+      if (isMip) {
+        if (tempC <= 4) return "#55FFFF";
+        if (tempC <= 11) return "#00AAFF";
+        if (tempC <= 19) return "#00FFAA";
+        if (tempC <= 26) return "#55FF55";
+        return "#FFAA00";
+      }
+      if (tempC <= 4) return "#67E8F9";
+      if (tempC <= 11) return "#38BDF8";
+      if (tempC <= 19) return "#34D399";
+      if (tempC <= 26) return "#A3E635";
+      return "#FBBF24";
+    }
+
+    function drawGarminArc(cx, cy, r, deg0, deg1, lw, col) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, (-deg1 * Math.PI) / 180, (-deg0 * Math.PI) / 180, false);
+      ctx.strokeStyle = col;
+      ctx.lineWidth = lw;
+      ctx.stroke();
+    }
+
+    function fillAnnularSector(cx, cy, r0, r1, deg0, deg1, col) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, r1, (-deg1 * Math.PI) / 180, (-deg0 * Math.PI) / 180, false);
+      ctx.arc(cx, cy, r0, (-deg0 * Math.PI) / 180, (-deg1 * Math.PI) / 180, true);
+      ctx.closePath();
+      ctx.fillStyle = col;
+      ctx.fill();
+    }
+
+    function drawWeatherIcon(cond, cx, cy, sr, isDay, pal) {
+      const sun = (x, y, rad, c) => {
+        ctx.fillStyle = c;
+        ctx.beginPath(); ctx.arc(x, y, Math.max(2, rad * 0.45), 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = c; ctx.lineWidth = rad >= 14 ? 2 : 1;
+        for (let i = 0; i < 8; i++) {
+          const a = (i * Math.PI) / 4;
+          ctx.beginPath();
+          ctx.moveTo(x + rad * 0.64 * Math.cos(a), y + rad * 0.64 * Math.sin(a));
+          ctx.lineTo(x + rad * Math.cos(a), y + rad * Math.sin(a));
+          ctx.stroke();
+        }
+      };
+      const moon = (x, y, rad, c) => {
+        const mr = Math.max(3, rad * 0.76);
+        ctx.fillStyle = c;
+        ctx.beginPath();
+        for (let i = 0; i <= 8; i++) {
+          const a = ((60 + i * 27.5) * Math.PI) / 180;
+          const px = x + mr * Math.cos(a), py = y - mr * Math.sin(a);
+          if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+        }
+        for (let j = 6; j >= 0; j--) {
+          const b = ((60 + j * 36.6) * Math.PI) / 180;
+          ctx.lineTo(x + mr * 0.38 + mr * 0.72 * Math.cos(b), y - mr * 0.22 - mr * 0.72 * Math.sin(b));
+        }
+        ctx.closePath(); ctx.fill();
+      };
+      const cloud = (x, y, rad, fc, rc) => {
+        const bw = rad * 1.35, h = rad * 0.55, lx = x - bw / 2;
+        ctx.fillStyle = fc;
+        ctx.beginPath();
+        ctx.roundRect(lx, y - h / 6, bw, h * 0.75, h * 0.38);
+        ctx.fill();
+        [[-0.26, -0.16, 0.36], [0.14, -0.28, 0.44], [0.46, -0.04, 0.28]].forEach(([dx, dy, cr]) => {
+          ctx.beginPath(); ctx.arc(x + rad * dx, y + rad * dy, Math.max(2, rad * cr), 0, Math.PI * 2); ctx.fill();
+        });
+        ctx.strokeStyle = rc; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(lx + rad / 5, y + h / 2); ctx.lineTo(lx + bw - rad / 5, y + h / 2); ctx.stroke();
+      };
+
+      if (cond === "CLEAR") {
+        isDay ? sun(cx, cy, sr, pal.solarArc) : moon(cx, cy, sr, pal.accentPrimary);
+      } else if (cond === "PT_CLOUDY") {
+        isDay ? sun(cx - sr / 3, cy - sr / 4, sr * 0.58, pal.solarArc) : moon(cx - sr / 3, cy - sr / 4, sr * 0.52, pal.accentPrimary);
+        cloud(cx + sr / 8, cy + sr / 5, sr * 0.76, pal.textPrimary, pal.textSecondary);
+      } else if (cond === "CLOUDY") {
+        cloud(cx - sr / 6, cy - sr / 8, sr * 0.66, pal.textSecondary, pal.border);
+        cloud(cx + sr / 10, cy + sr / 6, sr * 0.80, pal.textPrimary, pal.textSecondary);
+      } else if (cond === "RAIN") {
+        cloud(cx, cy - sr / 6, sr * 0.80, pal.textPrimary, pal.textSecondary);
+        ctx.strokeStyle = pal.precipColor; ctx.lineWidth = sr >= 14 ? 2 : 1;
+        const span = sr * 0.9, sx = cx - span / 2, ln = Math.max(3, sr * 0.45);
+        for (let i = 0; i < 3; i++) {
+          const x = sx + (i * span) / 2, yo = i % 2 === 1 ? sr / 8 : 0;
+          ctx.beginPath(); ctx.moveTo(x, cy + sr / 4 + yo); ctx.lineTo(x - ln / 2, cy + sr / 4 + yo + ln); ctx.stroke();
+        }
+      } else if (cond === "STORM") {
+        cloud(cx, cy - sr / 5, sr * 0.82, pal.textSecondary, pal.border);
+        const s = Math.max(4, sr * 0.55), by = cy + sr / 8;
+        ctx.fillStyle = pal.accentSecondary;
+        ctx.beginPath();
+        ctx.moveTo(cx + s / 5, by - s / 3); ctx.lineTo(cx - s / 3, by + s / 6);
+        ctx.lineTo(cx + s / 10, by + s / 6); ctx.lineTo(cx - s / 4, by + s);
+        ctx.lineTo(cx + s / 2, by + s / 10); ctx.lineTo(cx + s / 12, by + s / 10);
+        ctx.closePath(); ctx.fill();
+      } else if (cond === "SNOW") {
+        cloud(cx, cy - sr / 5, sr * 0.78, pal.textPrimary, pal.textSecondary);
+        ctx.fillStyle = pal.accentPrimary;
+        const dr = sr >= 14 ? 2 : 1, dx = sr * 0.38;
+        [[cx - dx, cy + sr * 0.45], [cx, cy + sr * 0.66], [cx + dx, cy + sr * 0.45]].forEach(([fx, fy]) => {
+          ctx.beginPath(); ctx.arc(fx, fy, dr, 0, Math.PI * 2); ctx.fill();
+        });
+      }
+    }
+
+    function render() {
+      const isMip = state.mode === "mip";
+      const isAod = state.mode === "aod";
+      const size = isMip ? 260 : 454;
+      if (canvas.width !== size) { canvas.width = size; canvas.height = size; }
+      const pal = isMip ? MIP_THEMES[state.themeId] : THEMES[state.themeId];
+      const scen = SCENARIOS[state.scenKey];
+
+      const now = new Date();
+      const hour = state.live ? now.getHours() : Math.floor(state.manualMin / 60);
+      const min = state.live ? now.getMinutes() : state.manualMin % 60;
+      const sec = state.live ? now.getSeconds() + now.getMilliseconds() / 1000 : 36;
+      const cx = size / 2, cy = size / 2, r = size / 2;
+
+      ctx.fillStyle = isAod ? "#000000" : pal.bg;
+      ctx.fillRect(0, 0, size, size);
+
+      if (isAod) {
+        ctx.strokeStyle = "#334155"; ctx.lineWidth = 2;
+        for (let i = 0; i < 12; i++) {
+          const a = ((90 - i * 30) * Math.PI) / 180;
+          ctx.beginPath();
+          ctx.moveTo(cx + r * 0.90 * Math.cos(a), cy - r * 0.90 * Math.sin(a));
+          ctx.lineTo(cx + r * 0.95 * Math.cos(a), cy - r * 0.95 * Math.sin(a));
+          ctx.stroke();
+        }
+        const bw = r * 0.46, bh = r * 0.19, by = cy - r * 0.54;
+        ctx.strokeStyle = "#1E293B"; ctx.lineWidth = 1;
+        [[cx - bw / 2, by, 8, 6], [cx + bw / 2, by, -8, 6], [cx - bw / 2, by + bh, 8, -6], [cx + bw / 2, by + bh, -8, -6]].forEach(([x, y, dx, dy]) => {
+          ctx.beginPath(); ctx.moveTo(x + dx, y); ctx.lineTo(x, y); ctx.lineTo(x, y + dy); ctx.stroke();
+        });
+        ctx.fillStyle = "#64748B"; ctx.font = `700 ${Math.round(r * 0.105)}px system-ui`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText(`${String(hour).padStart(2, "0")}:${String(min).padStart(2, "0")}`, cx, by + bh / 2);
+        const wStr = `${scen.temp}° | ${scen.alert}${scen.storm ? " | !" + scen.baro : ""}`;
+        ctx.fillStyle = scen.storm ? "#9A6B2F" : "#4E7496";
+        ctx.font = `500 ${Math.round(r * 0.084)}px system-ui`;
+        ctx.fillText(wStr, cx, cy + r * 0.46);
+
+        [
+          [((90 - ((hour % 12) + min / 60) * 30) * Math.PI) / 180, 0.54, 0.044, "#64748B", "#334155"],
+          [((90 - min * 6) * Math.PI) / 180, 0.77, 0.035, "#94A3B8", "#475569"],
+        ].forEach(([ang, lf, wf, rc, tc]) => {
+          const ln = r * lf, hw = r * wf, ux = Math.cos(ang), uy = -Math.sin(ang), rx = -uy, ry = ux;
+          const bx = cx + r * 0.08 * ux, byp = cy + r * 0.08 * uy, shd = ln * 0.74, ske = ln * 0.72;
+          const lx = cx + shd * ux - hw * rx, ly = cy + shd * uy - hw * ry;
+          const rxp = cx + shd * ux + hw * rx, ryp = cy + shd * uy + hw * ry;
+          const tx = cx + ln * ux, ty = cy + ln * uy;
+          ctx.fillStyle = tc; ctx.beginPath();
+          ctx.moveTo(cx + ske * ux, cy + ske * uy); ctx.lineTo(lx, ly); ctx.lineTo(tx, ty); ctx.lineTo(rxp, ryp); ctx.closePath(); ctx.fill();
+          ctx.strokeStyle = rc; ctx.lineWidth = 2; ctx.beginPath();
+          ctx.moveTo(bx, byp); ctx.lineTo(lx, ly); ctx.lineTo(tx, ty); ctx.lineTo(rxp, ryp); ctx.closePath(); ctx.stroke();
+        });
+        ctx.strokeStyle = "#64748B"; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(cx, cy, 4, 0, Math.PI * 2); ctx.stroke();
+        return;
+      }
+
+      // 1. Radial Dial Depth
+      if (!isMip) {
+        const g = ctx.createRadialGradient(cx, cy, 10, cx, cy, r * 0.89);
+        g.addColorStop(0, pal.dialCenter); g.addColorStop(1, pal.dialInner);
+        ctx.fillStyle = g; ctx.beginPath(); ctx.arc(cx, cy, r * 0.89, 0, Math.PI * 2); ctx.fill();
+      }
+
+      // 2. Chapter Rehaut + Solar Horizon Arc
+      ctx.strokeStyle = pal.border; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(cx, cy, r * 0.89, 0, Math.PI * 2); ctx.stroke();
+      for (let i = 0; i < 60; i++) {
+        const a = ((90 - i * 6) * Math.PI) / 180, ca = Math.cos(a), sa = Math.sin(a);
+        if (i % 5 === 0) {
+          const card = i % 15 === 0, rin = r * (card ? 0.87 : 0.89), rout = r * 0.95;
+          ctx.strokeStyle = card ? pal.accentPrimary : pal.tickMajor;
+          ctx.lineWidth = card ? (r >= 180 ? 3 : 2) : (r >= 180 ? 2 : 1);
+          if (i === 0 && r >= 180) {
+            ctx.beginPath(); ctx.moveTo(cx - 4, cy - rin); ctx.lineTo(cx - 4, cy - rout);
+            ctx.moveTo(cx + 4, cy - rin); ctx.lineTo(cx + 4, cy - rout); ctx.stroke();
+          } else {
+            ctx.beginPath(); ctx.moveTo(cx + rin * ca, cy - rin * sa); ctx.lineTo(cx + rout * ca, cy - rout * sa); ctx.stroke();
+          }
+        } else if (r >= 150) {
+          ctx.strokeStyle = pal.tickMinor; ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(cx + r * 0.91 * ca, cy - r * 0.91 * sa); ctx.lineTo(cx + r * 0.94 * ca, cy - r * 0.94 * sa); ctx.stroke();
+        }
+      }
+
+      const solarR = r * 0.97, nowHr = hour + min / 60;
+      const isDay = nowHr >= 6.5 && nowHr <= 18.5;
+      const solarProg = Math.max(0, Math.min(1, isDay ? (nowHr - 6.5) / 12 : (nowHr > 18.5 ? nowHr - 18.5 : 5.5 + nowHr) / 12));
+      drawGarminArc(cx, cy, solarR, 52, 128, r >= 180 ? 3 : 2, pal.border);
+      [128, 52].forEach((ed, idx) => {
+        const ea = (ed * Math.PI) / 180;
+        ctx.strokeStyle = idx === 0 ? pal.solarArc : pal.accentPrimary; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(cx + (solarR - 3) * Math.cos(ea), cy - (solarR - 3) * Math.sin(ea));
+        ctx.lineTo(cx + (solarR + 3) * Math.cos(ea), cy - (solarR + 3) * Math.sin(ea)); ctx.stroke();
+      });
+      const pipDeg = 128 - solarProg * 76, sCol = isDay ? pal.solarArc : pal.accentPrimary;
+      if (solarProg > 0.02) drawGarminArc(cx, cy, solarR, pipDeg, 128, r >= 180 ? 3 : 2, sCol);
+      ctx.fillStyle = sCol; ctx.beginPath();
+      ctx.arc(cx + solarR * Math.cos((pipDeg * Math.PI) / 180), cy - solarR * Math.sin((pipDeg * Math.PI) / 180), r >= 180 ? 4 : 3, 0, Math.PI * 2); ctx.fill();
+
+      // 3. 0.845R Seconds Track
+      ctx.strokeStyle = pal.dialRing; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(cx, cy, r * 0.845, 0, Math.PI * 2); ctx.stroke();
+
+      // 4. Corner Power-Reserve Arcs
+      const arcR = r * 0.78, penW = r >= 180 ? 5 : 3, lblR = r * 0.60;
+      drawGarminArc(cx, cy, arcR, 126, 158, penW, pal.dialRing);
+      drawGarminArc(cx, cy, arcR, 158 - (scen.bb / 100) * 32, 158, penW, pal.accentPrimary);
+      drawGarminArc(cx, cy, arcR, 22, 54, penW, pal.dialRing);
+      const batCol = scen.bat <= 15 ? pal.accentAlert : (scen.bat <= 30 ? pal.accentSecondary : pal.accentGood);
+      drawGarminArc(cx, cy, arcR, 54 - (scen.bat / 100) * 32, 54, penW, batCol);
+
+      const fXtiny = `600 ${Math.max(10, Math.round(r * 0.084))}px system-ui`;
+      const fMicro = `700 ${Math.max(9, Math.round(r * 0.072))}px system-ui`;
+      const fMed = `700 ${Math.max(14, Math.round(r * 0.155))}px system-ui`;
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillStyle = pal.textSecondary; ctx.font = fXtiny;
+      ctx.fillText(`BB ${scen.bb}`, cx + lblR * Math.cos((142 * Math.PI) / 180), cy - lblR * Math.sin((142 * Math.PI) / 180));
+      ctx.fillText(`${scen.bat}% ${scen.batDays}d`, cx + lblR * Math.cos((38 * Math.PI) / 180), cy - lblR * Math.sin((38 * Math.PI) / 180));
+
+      // 5. Machined Split-Bracket Chrono Aperture
+      const days = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"], mons = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
+      ctx.fillStyle = pal.accentPrimary; ctx.font = fXtiny;
+      ctx.fillText(`${days[now.getDay()]} ${String(now.getDate()).padStart(2, "0")} ${mons[now.getMonth()]}`, cx, cy - r * 0.68);
+      const bw = r * 0.54, bh = r * 0.25, bx0 = cx - bw / 2, by = cy - r * 0.57, tl = r >= 180 ? 10 : 6;
+      ctx.fillStyle = pal.panelBg; ctx.fillRect(bx0, by, bw, bh);
+      ctx.strokeStyle = pal.border; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(bx0, by); ctx.lineTo(bx0 + bw, by); ctx.stroke();
+      ctx.strokeStyle = pal.dialRing; ctx.beginPath(); ctx.moveTo(bx0, by + bh); ctx.lineTo(bx0 + bw, by + bh); ctx.stroke();
+      ctx.strokeStyle = pal.accentPrimary; ctx.lineWidth = r >= 180 ? 2 : 1;
+      [[bx0, by, tl, tl], [bx0 + bw, by, -tl, tl], [bx0, by + bh, tl, -tl], [bx0 + bw, by + bh, -tl, -tl]].forEach(([x, y, dx, dy]) => {
+        ctx.beginPath(); ctx.moveTo(x + dx, y); ctx.lineTo(x, y); ctx.lineTo(x, y + dy); ctx.stroke();
+      });
+      ctx.fillStyle = pal.textPrimary; ctx.font = fMed;
+      ctx.fillText(`${String(hour).padStart(2, "0")}:${String(min).padStart(2, "0")}`, cx, by + bh / 2);
+
+      // 6. Left Stage: Current Weather & Wind Compass
+      const sx = cx - r * 0.45, row1Y = cy - r * 0.17;
+      drawWeatherIcon(scen.cond, sx - r * 0.15, row1Y, r * 0.11, isDay, pal);
+      ctx.fillStyle = pal.textPrimary; ctx.font = fMed;
+      ctx.fillText(`${scen.temp}°`, sx + r * 0.13, row1Y);
+      ctx.fillStyle = pal.textSecondary; ctx.font = fXtiny;
+      ctx.fillText(`${scen.condLbl}  ${scen.hi}°/${scen.lo}°`, sx, cy - r * 0.02);
+
+      const row3Y = cy + r * 0.085, compR = r >= 180 ? 9 : 6, compX = sx - r * 0.24;
+      ctx.strokeStyle = pal.border; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(compX, row3Y, compR, 0, Math.PI * 2); ctx.stroke();
+      const wrad = ((90 - (scen.windDeg + 180)) * Math.PI) / 180, inner = compR - 2;
+      const wtx = compX + inner * Math.cos(wrad), wty = row3Y - inner * Math.sin(wrad);
+      ctx.strokeStyle = pal.accentPrimary; ctx.lineWidth = compR >= 8 ? 2 : 1;
+      ctx.beginPath(); ctx.moveTo(compX - inner * 0.75 * Math.cos(wrad), row3Y + inner * 0.75 * Math.sin(wrad)); ctx.lineTo(wtx, wty); ctx.stroke();
+      [wrad + 2.45, wrad - 2.45].forEach((b) => {
+        const bl = compR >= 8 ? 4 : 3;
+        ctx.beginPath(); ctx.moveTo(wtx, wty); ctx.lineTo(wtx + bl * Math.cos(b), wty - bl * Math.sin(b)); ctx.stroke();
+      });
+      ctx.fillStyle = pal.textMuted; ctx.font = fXtiny;
+      ctx.fillText(`${scen.windLbl}${r >= 180 ? " km/h" : "k"}`, sx + r * 0.06, row3Y);
+
+      // 7. Right Stage: HR + Baro + Steps
+      const txS = cx + r * 0.45, r1Y = cy - r * 0.19, barW = r * 0.36, bx = txS - barW / 2;
+      ctx.fillStyle = scen.hrZone >= 4 ? pal.accentAlert : (scen.hrZone === 3 ? pal.accentSecondary : pal.textPrimary);
+      ctx.font = fXtiny; ctx.fillText(`${scen.hr} BPM Z${scen.hrZone}`, txS, r1Y);
+      const segW = (barW - 8) / 5, byBar = r1Y + r * 0.06;
+      for (let z = 1; z <= 5; z++) {
+        let sc = pal.border;
+        if (scen.hrZone >= z) sc = z <= 2 ? pal.accentPrimary : (z === 3 ? pal.accentGood : (z === 4 ? pal.accentSecondary : pal.accentAlert));
+        ctx.fillStyle = sc; ctx.fillRect(bx + (z - 1) * (segW + 2), byBar, segW, 3);
+      }
+
+      const r2Y = cy - r * 0.02, pCol = scen.storm ? pal.accentAlert : pal.textSecondary;
+      ctx.fillStyle = pCol; ctx.fillText(`${scen.storm ? "! " : ""}${scen.baro} hPa`, txS - r * 0.03, r2Y);
+      const bpx = txS + r * 0.22, bsz = r >= 180 ? 5 : 4;
+      ctx.strokeStyle = pCol; ctx.lineWidth = bsz >= 5 ? 2 : 1;
+      if (scen.baroDir > 0) {
+        ctx.beginPath(); ctx.moveTo(bpx, r2Y + bsz); ctx.lineTo(bpx, r2Y - bsz); ctx.moveTo(bpx - 3, r2Y - bsz + 3); ctx.lineTo(bpx, r2Y - bsz); ctx.lineTo(bpx + 3, r2Y - bsz + 3); ctx.stroke();
+      } else if (scen.baroDir < 0) {
+        ctx.beginPath(); ctx.moveTo(bpx, r2Y - bsz); ctx.lineTo(bpx, r2Y + bsz); ctx.moveTo(bpx - 3, r2Y + bsz - 3); ctx.lineTo(bpx, r2Y + bsz); ctx.lineTo(bpx + 3, r2Y + bsz - 3); ctx.stroke();
+        if (scen.baroDir === -2) {
+          ctx.beginPath(); ctx.moveTo(bpx + 5, r2Y - bsz); ctx.lineTo(bpx + 5, r2Y + bsz); ctx.moveTo(bpx + 3, r2Y + bsz - 3); ctx.lineTo(bpx + 5, r2Y + bsz); ctx.lineTo(bpx + 7, r2Y + bsz - 3); ctx.stroke();
+        }
+      } else {
+        ctx.beginPath(); ctx.moveTo(bpx - bsz, r2Y); ctx.lineTo(bpx + bsz, r2Y); ctx.stroke();
+      }
+
+      const r3Y = cy + r * 0.08, sby = r3Y + r * 0.055;
+      ctx.fillStyle = pal.textPrimary; ctx.fillText(scen.steps, txS, r3Y);
+      ctx.fillStyle = pal.border; ctx.fillRect(bx, sby, barW, 3);
+      ctx.fillStyle = scen.stepRatio >= 1 ? pal.accentGood : pal.accentPrimary;
+      ctx.fillRect(bx, sby, barW * scen.stepRatio, 3);
+
+      // 8. Lower 4-Sector Radial Retrograde Meteo-Fan
+      const rIn = r * 0.21, rOut = r * 0.78;
+      fillAnnularSector(cx, cy, rIn, rOut, 210, 330, pal.panelBg);
+      scen.sectors.forEach((secObj, i) => {
+        const a0 = 210 + i * 30, a1 = a0 + 30, ac = a0 + 15, isAlert = !!secObj.alert;
+        const futH = (hour + Math.round((secObj.off * state.stepHours) / 3)) % 24;
+        if (isAlert && !isMip) fillAnnularSector(cx, cy, rIn + 1, rOut - 1, a0 + 0.5, a1 - 0.5, pal.dialRing);
+        fillAnnularSector(cx, cy, r * 0.75, rOut, a0 + 1, a1 - 1, isAlert ? pal.accentAlert : thermalColor(secObj.temp, isMip));
+        if (secObj.precip >= 15) {
+          const pFill = rIn + (r * 0.265 - rIn) * Math.min(1, secObj.precip / 100);
+          if (pFill > rIn + 1) fillAnnularSector(cx, cy, rIn, pFill, a0 + 1.2, a1 - 1.2, isAlert ? pal.accentAlert : pal.precipColor);
+        }
+        const cr = (ac * Math.PI) / 180, cc = Math.cos(cr), sc = Math.sin(cr);
+        ctx.fillStyle = isAlert ? pal.accentAlert : pal.textSecondary; ctx.font = fXtiny;
+        ctx.fillText(`${String(futH).padStart(2, "0")}h`, cx + r * 0.69 * cc, cy - r * 0.69 * sc);
+        drawWeatherIcon(secObj.cond, cx + r * 0.575 * cc, cy - r * 0.575 * sc, r * 0.058, futH >= 6 && futH < 19, pal);
+        ctx.fillStyle = pal.textPrimary; ctx.fillText(`${secObj.temp}°`, cx + r * 0.46 * cc, cy - r * 0.46 * sc);
+        if (secObj.precip >= 15) {
+          ctx.fillStyle = isAlert ? pal.accentAlert : pal.accentPrimary; ctx.font = fMicro;
+          ctx.fillText(`${secObj.precip}%`, cx + r * 0.345 * cc, cy - r * 0.345 * sc);
+        }
+      });
+      drawGarminArc(cx, cy, rIn, 210, 330, 1, pal.border);
+      drawGarminArc(cx, cy, rOut, 210, 330, 1, pal.border);
+      ctx.strokeStyle = pal.border; ctx.lineWidth = 1;
+      for (let k = 0; k <= 4; k++) {
+        const sr = ((210 + k * 30) * Math.PI) / 180;
+        ctx.beginPath(); ctx.moveTo(cx + rIn * Math.cos(sr), cy - rIn * Math.sin(sr)); ctx.lineTo(cx + rOut * Math.cos(sr), cy - rOut * Math.sin(sr)); ctx.stroke();
+      }
+
+      // 9. Openwork Hollow-Tipped Dauphine Hands
+      [
+        [((90 - ((hour % 12) + min / 60) * 30) * Math.PI) / 180, 0.54, 0.044, true],
+        [((90 - (min + sec / 60) * 6) * Math.PI) / 180, 0.77, 0.035, false],
+      ].forEach(([ang, lf, wf, isHr]) => {
+        const ln = r * lf, hw = Math.max(3, r * wf), ux = Math.cos(ang), uy = -Math.sin(ang), rx = -uy, ry = ux;
+        const baseD = r * 0.08, shD = ln * 0.85, rw = r >= 180 ? 2 : 1;
+        const pBL = [cx + baseD * ux - hw * 0.55 * rx, cy + baseD * uy - hw * 0.55 * ry];
+        const pBR = [cx + baseD * ux + hw * 0.55 * rx, cy + baseD * uy + hw * 0.55 * ry];
+        const pSL = [cx + shD * ux - hw * rx, cy + shD * uy - hw * ry];
+        const pSR = [cx + shD * ux + hw * rx, cy + shD * uy + hw * ry];
+        const pT = [cx + ln * ux, cy + ln * uy];
+
+        if (!isMip) {
+          const off = isHr ? 2 : 3;
+          ctx.strokeStyle = pal.shadowCol; ctx.lineWidth = rw;
+          ctx.beginPath(); ctx.moveTo(pBL[0] + off, pBL[1] + off); ctx.lineTo(pSL[0] + off, pSL[1] + off);
+          ctx.lineTo(pT[0] + off, pT[1] + off); ctx.lineTo(pSR[0] + off, pSR[1] + off); ctx.stroke();
+        }
+        ctx.strokeStyle = pal.handLight; ctx.lineWidth = rw;
+        ctx.beginPath(); ctx.moveTo(...pBL); ctx.lineTo(...pSL); ctx.lineTo(...pT); ctx.moveTo(...pBL); ctx.lineTo(...pBR); ctx.stroke();
+        ctx.strokeStyle = pal.handShadow;
+        ctx.beginPath(); ctx.moveTo(...pBR); ctx.lineTo(...pSR); ctx.lineTo(...pT); ctx.stroke();
+        if (r >= 180) {
+          ctx.strokeStyle = pal.handLight; ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(...pBR); ctx.lineTo(...pSR); ctx.lineTo(...pT); ctx.stroke();
+        }
+        ctx.fillStyle = pal.handLume;
+        ctx.beginPath();
+        ctx.moveTo(cx + ln * 0.92 * ux, cy + ln * 0.92 * uy);
+        ctx.lineTo(cx + ln * 0.94 * ux - hw * 0.35 * rx, cy + ln * 0.94 * uy - hw * 0.35 * ry);
+        ctx.lineTo(...pT);
+        ctx.lineTo(cx + ln * 0.94 * ux + hw * 0.35 * rx, cy + ln * 0.94 * uy + hw * 0.35 * ry);
+        ctx.closePath(); ctx.fill();
+      });
+
+      // 10. Peripheral Diamond Seconds Cursor
+      const sang = ((90 - sec * 6) * Math.PI) / 180, pipR = r * 0.845;
+      const ux = Math.cos(sang), uy = -Math.sin(sang), rx = -uy, ry = ux;
+      const px = cx + pipR * ux, py = cy + pipR * uy, rad = r >= 180 ? 4 : 2.5;
+      ctx.fillStyle = pal.secondHand;
+      ctx.beginPath();
+      ctx.moveTo(px + rad * ux, py + rad * uy); ctx.lineTo(px + rad * 0.7 * rx, py + rad * 0.7 * ry);
+      ctx.lineTo(px - rad * ux, py - rad * uy); ctx.lineTo(px - rad * 0.7 * rx, py - rad * 0.7 * ry);
+      ctx.closePath(); ctx.fill();
+
+      // 11. Center Pinion
+      const capR = Math.max(4, r * 0.046);
+      ctx.fillStyle = pal.border; ctx.beginPath(); ctx.arc(cx, cy, capR + 1, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = pal.handLight; ctx.beginPath(); ctx.arc(cx, cy, capR - 1, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = pal.secondHand; ctx.beginPath(); ctx.arc(cx, cy, capR > 4 ? 2 : 1, 0, Math.PI * 2); ctx.fill();
+    }
+
+    function updateLabels() {
+      document.getElementById("themeLabel").textContent = THEMES[state.themeId].name;
+      document.getElementById("scenLabel").textContent = SCENARIOS[state.scenKey].name;
+      const modeNames = { amoled: "AMOLED 454px", aod: "AMOLED AOD", mip: "MIP 260px (64-Col)" };
+      document.getElementById("modeLabel").textContent = `${modeNames[state.mode]} · +${state.stepHours}h`;
+      const h = Math.floor(state.manualMin / 60), m = state.manualMin % 60;
+      document.getElementById("timeReadout").textContent = state.live ? "Live Clock" : `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+    }
+
+    document.getElementById("themeGroup").addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-theme]");
+      if (!btn) return;
+      state.themeId = Number(btn.dataset.theme);
+      document.querySelectorAll("#themeGroup button").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+      updateLabels(); render();
+    });
+
+    document.getElementById("scenGroup").addEventListener("click", (e) => {
+      const btn = e.target.closest("button[data-scen]");
+      if (!btn) return;
+      state.scenKey = btn.dataset.scen;
+      document.querySelectorAll("#scenGroup button").forEach((b) => b.setAttribute("aria-pressed", String(b === btn)));
+      updateLabels(); render();
+    });
+
+    ["btnAmoled", "btnAod", "btnMip"].forEach((id) => {
+      document.getElementById(id).addEventListener("click", (e) => {
+        state.mode = e.currentTarget.dataset.mode;
+        ["btnAmoled", "btnAod", "btnMip"].forEach((k) => document.getElementById(k).setAttribute("aria-pressed", String(k === id)));
+        updateLabels(); render();
+      });
+    });
+
+    document.getElementById("btnStep").addEventListener("click", (e) => {
+      state.stepHours = state.stepHours === 3 ? 2 : 3;
+      e.currentTarget.setAttribute("aria-pressed", String(state.stepHours === 2));
+      updateLabels(); render();
+    });
+
+    document.getElementById("btnLive").addEventListener("click", (e) => {
+      state.live = !state.live;
+      e.currentTarget.setAttribute("aria-pressed", String(state.live));
+      updateLabels(); render();
+    });
+
+    document.getElementById("timeSlider").addEventListener("input", (e) => {
+      state.live = false;
+      state.manualMin = Number(e.target.value);
+      document.getElementById("btnLive").setAttribute("aria-pressed", "false");
+      updateLabels(); render();
+    });
+
+    updateLabels();
+    function tick() {
+      render();
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  </script>
+</body>
+</html>

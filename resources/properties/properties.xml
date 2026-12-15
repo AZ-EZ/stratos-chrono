@@ -1,0 +1,9 @@
+<properties>
+    <property id="ThemeId" type="number">0</property>
+    <property id="ForecastStepHours" type="number">3</property>
+    <property id="TempUnitMode" type="number">0</property>
+    <property id="WindUnitMode" type="number">0</property>
+    <property id="ShowSeconds" type="boolean">true</property>
+    <property id="ShowDigitalTime" type="boolean">true</property>
+    <property id="AodShowWeather" type="boolean">true</property>
+</properties>

@@ -1,0 +1,184 @@
+import Toybox.Application.Properties;
+import Toybox.Graphics;
+import Toybox.Lang;
+import Toybox.Math;
+import Toybox.System;
+import Toybox.Time;
+import Toybox.Time.Gregorian;
+import Toybox.WatchUi;
+
+//! Main WatchFace View managing display lifecycle, cached palettes, AOD, and 1Hz MIP partial updates.
+class StratosView extends WatchUi.WatchFace {
+    private var _isSleeping as Boolean = false;
+    private var _partialUpdatesAllowed as Boolean = true;
+    private var _lastRefreshSec as Number = -1;
+
+    private var _themeId as Number = 0;
+    private var _forecastStepHours as Number = 3;
+    private var _tempUnitMode as Number = 0;
+    private var _windUnitMode as Number = 0;
+    private var _showSeconds as Boolean = true;
+    private var _showDigitalTime as Boolean = true;
+    private var _aodShowWeather as Boolean = true;
+
+    private var _isBurnInAmoled as Boolean = false;
+    private var _cachedPalette as ThemePalette?;
+    private var _hasPrevSecPip as Boolean = false;
+    private var _prevSecPx as Number = 0;
+    private var _prevSecPy as Number = 0;
+
+    private var _weather as WeatherModel;
+    private var _telemetry as TelemetryModel;
+
+    function initialize() {
+        WatchFace.initialize();
+        _weather = new WeatherModel();
+        _telemetry = new TelemetryModel();
+        reloadSettings();
+    }
+
+    function reloadSettings() as Void {
+        _themeId = readNumberProp("ThemeId", 0);
+        _forecastStepHours = readNumberProp("ForecastStepHours", 3);
+        _tempUnitMode = readNumberProp("TempUnitMode", 0);
+        _windUnitMode = readNumberProp("WindUnitMode", 0);
+        _showSeconds = readBoolProp("ShowSeconds", true);
+        _showDigitalTime = readBoolProp("ShowDigitalTime", true);
+        _aodShowWeather = readBoolProp("AodShowWeather", true);
+
+        var dev = System.getDeviceSettings();
+        _isBurnInAmoled = (dev has :requiresBurnInProtection) ? dev.requiresBurnInProtection : false;
+        _cachedPalette = new ThemePalette(_themeId, !_isBurnInAmoled);
+        _lastRefreshSec = -1;
+    }
+
+    function disablePartialUpdates() as Void {
+        _partialUpdatesAllowed = false;
+    }
+
+    function onLayout(dc as Graphics.Dc) as Void {
+    }
+
+    function onShow() as Void {
+        _lastRefreshSec = -1;
+        _hasPrevSecPip = false;
+    }
+
+    function onEnterSleep() as Void {
+        _isSleeping = true;
+        _hasPrevSecPip = false;
+        WatchUi.requestUpdate();
+    }
+
+    function onExitSleep() as Void {
+        _isSleeping = false;
+        _hasPrevSecPip = false;
+        WatchUi.requestUpdate();
+    }
+
+    function onUpdate(dc as Graphics.Dc) as Void {
+        dc.clearClip();
+        _hasPrevSecPip = false;
+
+        var now = Time.now();
+        var nowSec = now.value();
+        if (_lastRefreshSec < 0 || (nowSec - _lastRefreshSec) >= 60) {
+            _weather.refresh(_forecastStepHours, now);
+            _telemetry.refresh();
+            _lastRefreshSec = nowSec;
+        }
+
+        var dev = System.getDeviceSettings();
+        _isBurnInAmoled = (dev has :requiresBurnInProtection) ? dev.requiresBurnInProtection : false;
+        var pal = _cachedPalette;
+        if (pal == null) {
+            pal = new ThemePalette(_themeId, !_isBurnInAmoled);
+            _cachedPalette = pal;
+        }
+
+        var nowInfo = Gregorian.info(now, Time.FORMAT_SHORT);
+        var w = dc.getWidth();
+        var h = dc.getHeight();
+
+        if (_isSleeping && _isBurnInAmoled) {
+            StratosRenderer.renderAmoledAod(
+                dc, w, h, nowInfo, dev.is24Hour,
+                _weather, _telemetry, pal, _tempUnitMode, _aodShowWeather
+            );
+            return;
+        }
+
+        var showSecNow = _showSeconds && (!_isSleeping || !_isBurnInAmoled);
+        StratosRenderer.renderFull(
+            dc, w, h, nowInfo, dev.is24Hour,
+            _weather, _telemetry, pal,
+            _tempUnitMode, _windUnitMode,
+            _showDigitalTime, showSecNow
+        );
+
+        // Record initial MIP orbital pip position so first onPartialUpdate erases cleanly
+        if (!_isBurnInAmoled && showSecNow) {
+            var cx = w / 2;
+            var cy = h / 2;
+            var r = ((w < h) ? w : h) / 2;
+            var pipR = (r * 845) / 1000;
+            var secAngle = Math.toRadians(90.0 - (nowInfo.sec.toFloat() * 6.0));
+            _prevSecPx = cx + Math.round(pipR * Math.cos(secAngle)).toNumber();
+            _prevSecPy = cy - Math.round(pipR * Math.sin(secAngle)).toNumber();
+            _hasPrevSecPip = true;
+        }
+    }
+
+    //! Power-budgeted 1Hz partial update for MIP displays: moves peripheral diamond cursor along 0.845R track.
+    function onPartialUpdate(dc as Graphics.Dc) as Void {
+        if (!_partialUpdatesAllowed || !_showSeconds || _isBurnInAmoled) {
+            return;
+        }
+
+        var pal = _cachedPalette;
+        if (pal == null) {
+            return;
+        }
+
+        var w = dc.getWidth();
+        var h = dc.getHeight();
+        var cx = w / 2;
+        var cy = h / 2;
+        var r = ((w < h) ? w : h) / 2;
+        var pipR = (r * 845) / 1000;
+
+        if (_hasPrevSecPip) {
+            dc.setClip(_prevSecPx - 3, _prevSecPy - 3, 7, 7);
+            dc.setColor(pal.bg, pal.bg);
+            dc.clear();
+            dc.setColor(pal.dialRing, Graphics.COLOR_TRANSPARENT);
+            dc.setPenWidth(1);
+            dc.drawCircle(cx, cy, pipR);
+        }
+
+        var nowInfo = Gregorian.info(Time.now(), Time.FORMAT_SHORT);
+        var secAngle = Math.toRadians(90.0 - (nowInfo.sec.toFloat() * 6.0)).toFloat();
+        var px = cx + Math.round(pipR * Math.cos(secAngle)).toNumber();
+        var py = cy - Math.round(pipR * Math.sin(secAngle)).toNumber();
+
+        dc.setClip(px - 3, py - 3, 7, 7);
+        dc.setColor(pal.bg, pal.bg);
+        dc.clear();
+        StratosRenderer.drawSecondCursor(dc, cx, cy, r, secAngle, pal);
+        dc.clearClip();
+
+        _prevSecPx = px;
+        _prevSecPy = py;
+        _hasPrevSecPip = true;
+    }
+
+    private function readNumberProp(key as String, fallback as Number) as Number {
+        var val = Properties.getValue(key);
+        return (val instanceof Number) ? (val as Number) : fallback;
+    }
+
+    private function readBoolProp(key as String, fallback as Boolean) as Boolean {
+        var val = Properties.getValue(key);
+        return (val instanceof Boolean) ? (val as Boolean) : fallback;
+    }
+}

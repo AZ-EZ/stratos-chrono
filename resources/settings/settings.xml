@@ -1,0 +1,46 @@
+<settings>
+    <setting propertyKey="@Properties.ThemeId" title="@Strings.ThemeTitle">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.ThemeObsidian</listEntry>
+            <listEntry value="1">@Strings.ThemeAlabaster</listEntry>
+            <listEntry value="2">@Strings.ThemeAviation</listEntry>
+            <listEntry value="3">@Strings.ThemeSolaris</listEntry>
+        </settingConfig>
+    </setting>
+
+    <setting propertyKey="@Properties.ForecastStepHours" title="@Strings.ForecastStepTitle">
+        <settingConfig type="list">
+            <listEntry value="3">@Strings.Step3h</listEntry>
+            <listEntry value="2">@Strings.Step2h</listEntry>
+        </settingConfig>
+    </setting>
+
+    <setting propertyKey="@Properties.TempUnitMode" title="@Strings.TempUnitTitle">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.UnitSystem</listEntry>
+            <listEntry value="1">@Strings.UnitCelsius</listEntry>
+            <listEntry value="2">@Strings.UnitFahrenheit</listEntry>
+        </settingConfig>
+    </setting>
+
+    <setting propertyKey="@Properties.WindUnitMode" title="@Strings.WindUnitTitle">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.WindKmh</listEntry>
+            <listEntry value="1">@Strings.WindMph</listEntry>
+            <listEntry value="2">@Strings.WindMs</listEntry>
+            <listEntry value="3">@Strings.WindKts</listEntry>
+        </settingConfig>
+    </setting>
+
+    <setting propertyKey="@Properties.ShowSeconds" title="@Strings.ShowSecondsTitle">
+        <settingConfig type="boolean"/>
+    </setting>
+
+    <setting propertyKey="@Properties.ShowDigitalTime" title="@Strings.ShowDigitalTimeTitle">
+        <settingConfig type="boolean"/>
+    </setting>
+
+    <setting propertyKey="@Properties.AodShowWeather" title="@Strings.AodShowWeatherTitle">
+        <settingConfig type="boolean"/>
+    </setting>
+</settings>

@@ -1,0 +1,10 @@
+bin/
+*.prg
+*.iq
+*.pem
+*.der
+.DS_Store
+__pycache__/
+preview/renders_r0/
+preview/renders_r1/
+preview/renders_r2/

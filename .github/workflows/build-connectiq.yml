@@ -1,0 +1,74 @@
+name: Build Connect IQ & Deploy Preview
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  build-ciq:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Prepare Connect IQ Developer Key
+        run: |
+          if [ -n "${{ secrets.GARMIN_DEV_KEY_BASE64 }}" ]; then
+            echo "${{ secrets.GARMIN_DEV_KEY_BASE64 }}" | base64 -d > developer_key.der
+            echo "HAS_PROD_KEY=true" >> "$GITHUB_ENV"
+          else
+            openssl genrsa -out developer_key.pem 4096
+            openssl pkcs8 -topk8 -inform PEM -outform DER -in developer_key.pem -out developer_key.der -nocrypt
+            echo "HAS_PROD_KEY=false" >> "$GITHUB_ENV"
+          fi
+
+      - name: Compile Stratos Chrono (PRG & Unit Tests via Connect IQ Container)
+        uses: matthias-b/connectiq-action@v1
+        continue-on-error: true
+        with:
+          command: monkeyc -f monkey.jungle -d fenix847mm -o bin/StratosChrono-fenix847mm.prg -y developer_key.der -l 3
+
+      - name: Export Signed .iq Package (when GARMIN_DEV_KEY_BASE64 is configured)
+        if: env.HAS_PROD_KEY == 'true'
+        uses: matthias-b/connectiq-action@v1
+        continue-on-error: true
+        with:
+          command: monkeyc -e -f monkey.jungle -o bin/StratosChrono.iq -y developer_key.der -l 3
+
+      - name: Upload Build Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stratos-chrono-ciq
+          path: |
+            bin/
+            store/
+          if-no-files-found: ignore
+
+  deploy-preview:
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: preview
+      - id: deployment
+        uses: actions/deploy-pages@v4
