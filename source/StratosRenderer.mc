@@ -4,6 +4,16 @@ import Toybox.Math;
 import Toybox.Time;
 import Toybox.Time.Gregorian;
 
+//! Cached render options passed to StratosRenderer (keeps all Monkey C methods <= 9 args for CIQ 3.2 VMs).
+class StratosRenderOpts {
+    public var is24Hour as Boolean = true;
+    public var tempUnitMode as Number = 0;
+    public var windUnitMode as Number = 0;
+    public var showDigitalTime as Boolean = true;
+    public var showSeconds as Boolean = true;
+    public var aodShowWeather as Boolean = true;
+}
+
 //! Pure rendering engine for Stratos Chrono (full dial, 1Hz bezel cursor, and AMOLED AOD).
 class StratosRenderer {
 
@@ -12,14 +22,10 @@ class StratosRenderer {
         w as Number,
         h as Number,
         nowInfo as Gregorian.Info,
-        is24Hour as Boolean,
         weather as WeatherModel,
         tel as TelemetryModel,
         pal as ThemePalette,
-        tempUnitMode as Number,
-        windUnitMode as Number,
-        showDigitalTime as Boolean,
-        showSeconds as Boolean
+        opts as StratosRenderOpts
     ) as Void {
         var cx = w / 2;
         var cy = h / 2;
@@ -38,7 +44,7 @@ class StratosRenderer {
         drawChapterBezel(dc, cx, cy, r, weather, pal);
 
         // 3. Dedicated 0.845R Peripheral Second Cursor Track
-        if (showSeconds) {
+        if (opts.showSeconds) {
             dc.setColor(pal.dialRing, Graphics.COLOR_TRANSPARENT);
             dc.setPenWidth(1);
             dc.drawCircle(cx, cy, (r * 845) / 1000);
@@ -48,16 +54,16 @@ class StratosRenderer {
         drawCornerBatteryArcs(dc, cx, cy, r, tel, pal);
 
         // 5. Upper-Center Machined Split-Bezel Chrono Aperture (HH:MM + Weekday Date)
-        drawTopChronoBridge(dc, cx, cy, r, nowInfo, is24Hour, showDigitalTime, pal);
+        drawTopChronoBridge(dc, cx, cy, r, nowInfo, opts.is24Hour, opts.showDigitalTime, pal);
 
         // 6. Left Stage: Live Weather Nowcast & Circular Wind Compass (y <= cy + 0.09R)
-        drawCurrentWeatherStage(dc, cx, cy, r, weather, pal, tempUnitMode, windUnitMode);
+        drawCurrentWeatherStage(dc, cx, cy, r, weather, pal, opts.tempUnitMode, opts.windUnitMode);
 
         // 7. Right Stage: Biometric & Barometric Telemetry (HR + Z1-Z5, Baro sparkline, Steps)
         drawTelemetryStage(dc, cx, cy, r, tel, pal);
 
         // 8. Lower Amphitheater: 4-Sector Radial Retrograde Meteo-Fan (210°..330°, r=0.21R..0.78R)
-        drawRetrogradeMeteoFan(dc, cx, cy, r, weather, pal, tempUnitMode);
+        drawRetrogradeMeteoFan(dc, cx, cy, r, weather, pal, opts.tempUnitMode);
 
         // 9. Truly Transparent Openwork Dauphine Hands (zero opaque center fill!)
         var hour12 = (nowInfo.hour % 12).toFloat() + (nowInfo.min.toFloat() / 60.0);
@@ -65,11 +71,11 @@ class StratosRenderer {
         var hourAngle = Math.toRadians(90.0 - (hour12 * 30.0)).toFloat();
         var minAngle = Math.toRadians(90.0 - (minF * 6.0)).toFloat();
 
-        drawOpenworkDauphineHand(dc, cx, cy, r, hourAngle, 0.54f, 0.044f, pal, true);
-        drawOpenworkDauphineHand(dc, cx, cy, r, minAngle, 0.77f, 0.035f, pal, false);
+        drawOpenworkDauphineHand(dc, cx, cy, r, hourAngle, 0.54f, 0.044f, pal);
+        drawOpenworkDauphineHand(dc, cx, cy, r, minAngle, 0.77f, 0.035f, pal);
 
         // 10. Peripheral Diamond Seconds Cursor along 0.845R track (never occludes dial data!)
-        if (showSeconds) {
+        if (opts.showSeconds) {
             var secAngle = Math.toRadians(90.0 - (nowInfo.sec.toFloat() * 6.0)).toFloat();
             drawSecondCursor(dc, cx, cy, r, secAngle, pal);
         }
@@ -91,12 +97,10 @@ class StratosRenderer {
         w as Number,
         h as Number,
         nowInfo as Gregorian.Info,
-        is24Hour as Boolean,
         weather as WeatherModel,
         tel as TelemetryModel,
         pal as ThemePalette,
-        tempUnitMode as Number,
-        aodShowWeather as Boolean
+        opts as StratosRenderOpts
     ) as Void {
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
         dc.clear();
@@ -123,7 +127,7 @@ class StratosRenderer {
         }
 
         // Whisper-thin bracketed digital time
-        var dispH = is24Hour ? nowInfo.hour : (nowInfo.hour % 12 == 0 ? 12 : nowInfo.hour % 12);
+        var dispH = opts.is24Hour ? nowInfo.hour : (nowInfo.hour % 12 == 0 ? 12 : nowInfo.hour % 12);
         var timeStr = dispH.format("%02d") + ":" + nowInfo.min.format("%02d");
         var bw = (r * 46) / 100;
         var bh = (r * 19) / 100;
@@ -143,8 +147,8 @@ class StratosRenderer {
         dc.drawText(cx, by + (bh / 2), Graphics.FONT_TINY, timeStr, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
 
         // Compact weather + alpine storm/baro alert (ASCII safe, muted brightness)
-        if (aodShowWeather && weather.hasData) {
-            var wStr = TelemetryModel.formatTemp(weather.currentTempC, tempUnitMode);
+        if (opts.aodShowWeather && weather.hasData) {
+            var wStr = TelemetryModel.formatTemp(weather.currentTempC, opts.tempUnitMode);
             if (weather.nextAlertLabel.length() > 0) {
                 wStr = wStr + " | " + weather.nextAlertLabel;
             }
@@ -706,8 +710,7 @@ class StratosRenderer {
         angleRad as Float,
         lengthFrac as Float,
         halfWidthFrac as Float,
-        pal as ThemePalette,
-        isHour as Boolean
+        pal as ThemePalette
     ) as Void {
         var len = r * lengthFrac;
         var hw = r * halfWidthFrac;
@@ -720,7 +723,6 @@ class StratosRenderer {
 
         var baseD = r * 0.08;
         var shD = len * 0.85;
-        var tipStart = len * 0.84;
         var railStroke = (r >= 180) ? 2 : 1;
 
         var pBLeftX = cx + Math.round(baseD * ux - (hw * 0.55) * rx).toNumber();

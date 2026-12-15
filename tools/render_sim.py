@@ -593,7 +593,7 @@ def main():
     render_watch(alpine_clear, 260, 1, True, False).save(os.path.join(out_dir, "r2_mip_alabaster_260.png"))
     render_watch(storm_day, 260, 0, True, False).save(os.path.join(out_dir, "r2_mip_obsidian_260.png"))
 
-    icon = render_watch(storm_day, 160, 0, False, False).resize((40, 40), Image.Resampling.LANCZOS)
+    icon = render_watch(storm_day, 260, 0, False, False).resize((65, 65), Image.Resampling.LANCZOS)
     os.makedirs("resources/drawables", exist_ok=True)
     icon.save("resources/drawables/launcher_icon.png")
     print("Rendered Round 2 frames to", out_dir)

@@ -92,9 +92,6 @@ class TelemetryModel {
             :period => new Time.Duration(6 * 3600),
             :order => SensorHistory.ORDER_NEWEST_FIRST
         });
-        if (iter == null) {
-            return;
-        }
 
         var newest = iter.next();
         if (newest == null || newest.data == null) {
@@ -128,9 +125,6 @@ class TelemetryModel {
             :period => 1,
             :order => SensorHistory.ORDER_NEWEST_FIRST
         });
-        if (iter == null) {
-            return;
-        }
         var sample = iter.next();
         if (sample != null && sample.data != null) {
             bodyBattery = (sample.data as Numeric).toNumber();

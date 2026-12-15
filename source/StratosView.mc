@@ -29,11 +29,13 @@ class StratosView extends WatchUi.WatchFace {
 
     private var _weather as WeatherModel;
     private var _telemetry as TelemetryModel;
+    private var _renderOpts as StratosRenderOpts;
 
     function initialize() {
         WatchFace.initialize();
         _weather = new WeatherModel();
         _telemetry = new TelemetryModel();
+        _renderOpts = new StratosRenderOpts();
         reloadSettings();
     }
 
@@ -100,20 +102,25 @@ class StratosView extends WatchUi.WatchFace {
         var w = dc.getWidth();
         var h = dc.getHeight();
 
+        _renderOpts.is24Hour = dev.is24Hour;
+        _renderOpts.tempUnitMode = _tempUnitMode;
+        _renderOpts.windUnitMode = _windUnitMode;
+        _renderOpts.showDigitalTime = _showDigitalTime;
+        _renderOpts.aodShowWeather = _aodShowWeather;
+
         if (_isSleeping && _isBurnInAmoled) {
             StratosRenderer.renderAmoledAod(
-                dc, w, h, nowInfo, dev.is24Hour,
-                _weather, _telemetry, pal, _tempUnitMode, _aodShowWeather
+                dc, w, h, nowInfo,
+                _weather, _telemetry, pal, _renderOpts
             );
             return;
         }
 
         var showSecNow = _showSeconds && (!_isSleeping || !_isBurnInAmoled);
+        _renderOpts.showSeconds = showSecNow;
         StratosRenderer.renderFull(
-            dc, w, h, nowInfo, dev.is24Hour,
-            _weather, _telemetry, pal,
-            _tempUnitMode, _windUnitMode,
-            _showDigitalTime, showSecNow
+            dc, w, h, nowInfo,
+            _weather, _telemetry, pal, _renderOpts
         );
 
         // Record initial MIP orbital pip position so first onPartialUpdate erases cleanly
