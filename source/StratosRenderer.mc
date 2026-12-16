@@ -1,4 +1,5 @@
 import Toybox.Graphics;
+import Toybox.WatchUi;
 import Toybox.Lang;
 import Toybox.Math;
 import Toybox.Time;
@@ -241,8 +242,9 @@ class StratosRenderer {
             }
         }
 
+        WeatherIcons.hiddenNumeral = skyHiddenNumeral(weather);
         for (var hr = 1; hr <= 12; hr++) {
-            drawNumeral(dc, cx, cy, r, hr, pal);
+            if (hr != WeatherIcons.hiddenNumeral) { drawNumeral(dc, cx, cy, r, hr, pal); }
         }
 
         drawSkyRing(dc, cx, cy, r, weather, pal);
@@ -317,7 +319,60 @@ class StratosRenderer {
         var ir = rr;
         if (ir > r - ext - 1) { ir = r - ext - 1; }
         var na = Math.toRadians(aNow);
-        drawSkyBody(dc, cx + Math.round(ir * Math.cos(na)).toNumber(), cy - Math.round(ir * Math.sin(na)).toNumber(), r, day, pal);
+        var bmp = skyBitmap(day);
+        if (bmp != null) {
+            // Realistic pre-rendered sun / phased moon, kept inside the screen by its disc radius.
+            // Moon: whole disc on screen. Sun: disc on screen, outer ray tips may meet the bezel.
+            var inset = day ? (bmp.getWidth() * 42) / 100 : bmp.getWidth() / 2 + 1;
+            var cr = rr;
+            if (cr > r - inset) { cr = r - inset; }
+            var disc = day ? (bmp.getWidth() * 36) / 100 : bmp.getWidth() / 2;
+            var bx = cx + Math.round(cr * Math.cos(na)).toNumber();
+            var by = cy - Math.round(cr * Math.sin(na)).toNumber();
+            dc.setColor(pal.bg, Graphics.COLOR_TRANSPARENT);
+            if (!day) { dc.fillCircle(bx, by, disc + 2); }
+            dc.drawBitmap(bx - bmp.getWidth() / 2, by - bmp.getHeight() / 2, bmp);
+        } else {
+            drawSkyBody(dc, cx + Math.round(ir * Math.cos(na)).toNumber(), cy - Math.round(ir * Math.sin(na)).toNumber(), r, day, pal);
+        }
+    }
+
+    //! The hour numeral the sun or moon currently sits over (hidden while it passes), or 0.
+    static function skyHiddenNumeral(wx as WeatherModel) as Number {
+        if (wx.polar != 0 && false) { return 0; }
+        var noon = (wx.sunriseHour + wx.sunsetHour) / 2.0;
+        var a = skyDeg(wx.nowHour, noon);
+        // numeral hr sits at 90 - 30 hr degrees
+        var best = 0;
+        for (var hr = 1; hr <= 12; hr++) {
+            var na = 90.0 - hr * 30.0;
+            var d = (a - na).abs();
+            while (d > 360.0) { d -= 360.0; }
+            if (d > 180.0) { d = 360.0 - d; }
+            if (d < 9.0) { best = hr; }
+        }
+        return best;
+    }
+
+    //! The sun, or tonight's moon picked from 24 pre-rendered phases (tools/make_sky_icons.py).
+    private static function skyBitmap(day as Boolean) {
+        var key = day ? 100 : (Math.round(moonPhase(Time.now().value()) * 24.0).toNumber() % 24) + 200;
+        var b = WeatherIcons.cache.get(key);
+        if (b == null) {
+            var ids = [Rez.Drawables.SkyMoon0, Rez.Drawables.SkyMoon1, Rez.Drawables.SkyMoon2, Rez.Drawables.SkyMoon3,
+                       Rez.Drawables.SkyMoon4, Rez.Drawables.SkyMoon5, Rez.Drawables.SkyMoon6, Rez.Drawables.SkyMoon7,
+                       Rez.Drawables.SkyMoon8, Rez.Drawables.SkyMoon9, Rez.Drawables.SkyMoon10, Rez.Drawables.SkyMoon11,
+                       Rez.Drawables.SkyMoon12, Rez.Drawables.SkyMoon13, Rez.Drawables.SkyMoon14, Rez.Drawables.SkyMoon15,
+                       Rez.Drawables.SkyMoon16, Rez.Drawables.SkyMoon17, Rez.Drawables.SkyMoon18, Rez.Drawables.SkyMoon19,
+                       Rez.Drawables.SkyMoon20, Rez.Drawables.SkyMoon21, Rez.Drawables.SkyMoon22, Rez.Drawables.SkyMoon23];
+            try {
+                b = WatchUi.loadResource(day ? Rez.Drawables.SkySun : ids[key - 200]);
+            } catch (e) {
+                b = null;
+            }
+            if (b != null) { WeatherIcons.cache.put(key, b); }
+        }
+        return b;
     }
 
     private static function sunDisc(r as Number) as Number {
@@ -411,7 +466,8 @@ class StratosRenderer {
     //! Repaints the numeral nearest a seconds position (for the 1 Hz partial update, which clears a small box).
     static function drawNumeralNear(dc as Graphics.Dc, cx as Number, cy as Number, r as Number, sec as Number, pal as ThemePalette) as Void {
         var hr = ((sec + 2) / 5) % 12;
-        drawNumeral(dc, cx, cy, r, (hr == 0) ? 12 : hr, pal);
+        if (hr == 0) { hr = 12; }
+        if (hr != WeatherIcons.hiddenNumeral) { drawNumeral(dc, cx, cy, r, hr, pal); }
     }
 
     //! Largest system font whose height is at most maxH pixels (system font sizes differ a lot between watches).

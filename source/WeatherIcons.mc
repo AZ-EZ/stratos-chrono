@@ -6,6 +6,8 @@ import Toybox.WatchUi;
 //! resources-round-<N>x<N>; the compiler picks the folder for each watch). Only the icons on screen are kept loaded.
 module WeatherIcons {
     var cache as Dictionary = {};
+    //! Hour numeral currently covered by the sky ring's sun or moon (0 = none).
+    var hiddenNumeral as Number = 0;
 
     //! Bitmap kind for a Garmin (or mapped Open-Meteo) condition code.
     //! 0 clear 1 night 2 partly 3 nightpartly 4 cloudy 5 rain 6 heavyrain 7 storm 8 snow 9 sleet 10 fog 11 wind 12 unknown
