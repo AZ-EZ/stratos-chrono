@@ -45,6 +45,12 @@ class WeatherModel {
 
     public var isDaylight as Boolean = true;
     public var sunriseHour as Float = 6.5;
+    //! True when sunrise / sunset come from a real location (false = 06:30 / 18:30 guess).
+    public var solarKnown as Boolean = false;
+    //! 0 normal, 1 polar day (sun never sets), 2 polar night (sun never rises).
+    public var polar as Number = 0;
+    //! Local time of the last refresh, in hours.
+    public var nowHour as Float = 12.0;
     public var sunsetHour as Float = 18.5;
     public var solarProgress as Float = 0.5;
 
@@ -61,64 +67,92 @@ class WeatherModel {
         ];
     }
 
-    //! Refreshes weather state from Toybox.Weather using the requested sector step (2h or 3h).
+    //! True when the readings come from the Open-Meteo backup instead of Garmin weather.
+    public var isBackup as Boolean = false;
+    //! Short reason for missing weather, for the face to show (null when weather is shown).
+    public var statusText as String? = null;
+    //! Test hook: pretend Garmin's weather is missing (the owner's fenix 6 gets none).
+    public var noGarmin as Boolean = false;
+
+    //! Refreshes weather state: Garmin weather when fresh, otherwise the stored Open-Meteo forecast.
     function refresh(stepHours as Number, nowMoment as Time.Moment) as Void {
         hasData = false;
+        hasWind = false;
+        isBackup = false;
+        statusText = null;
         nextAlertLabel = "";
         nextAlertSectorIdx = -1;
 
         var step = (stepHours == 2) ? 2 : 3;
+        var nowHour = Gregorian.info(nowMoment, Time.FORMAT_SHORT).hour;
         for (var i = 0; i < 4; i++) {
             sectors[i].reset((i + 1) * step);
+            // Hour tags stay right even before any forecast has arrived.
+            sectors[i].hour24 = (nowHour + (i + 1) * step) % 24;
         }
 
-        var current = Weather.getCurrentConditions();
-        if (current != null) {
-            if (current.temperature != null) {
-                currentTempC = (current.temperature as Numeric).toFloat();
-                hasData = true;
+        var now = nowMoment.value();
+        OnlineUse.keepAlive(now);
+        var current = null;
+        var hourly = null;
+        if (!noGarmin) {
+            try { current = Weather.getCurrentConditions(); } catch (e) { current = null; }
+            try { hourly = Weather.getHourlyForecast(); } catch (e) { hourly = null; }
+        }
+        // Garmin weather counts when it is under 3 hours old and has a temperature.
+        var garminFresh = current != null && current.temperature != null && current.observationTime != null
+            && now - current.observationTime.value() <= 10800;
+        if ((!garminFresh || hourly == null || hourly.size() == 0) && OnlineWx.enabled()) {
+            // The background service is rarely handed a position on a real watch, so the face stores it for it.
+            OnlineWx.location();
+            var cache = OnlineWx.cache(now);
+            if (cache != null) {
+                current = new OnlineNow(cache, now);
+                hourly = OnlineUse.hours(cache, now);
+                isBackup = true;
             }
-            feelsLikeC = (current has :feelsLikeTemperature && current.feelsLikeTemperature != null)
-                ? (current.feelsLikeTemperature as Numeric).toFloat()
-                : currentTempC;
-            highTempC = (current.highTemperature != null)
-                ? (current.highTemperature as Numeric).toFloat()
-                : currentTempC;
-            lowTempC = (current.lowTemperature != null)
-                ? (current.lowTemperature as Numeric).toFloat()
-                : currentTempC;
-            condition = (current.condition != null)
-                ? (current.condition as Number)
-                : Weather.CONDITION_UNKNOWN;
-            precipChance = (current.precipitationChance != null)
-                ? (current.precipitationChance as Number)
-                : 0;
-            humidity = (current.relativeHumidity != null)
-                ? (current.relativeHumidity as Number)
-                : 0;
-            uvIndex = (current has :uvIndex && current.uvIndex != null)
-                ? (current.uvIndex as Numeric).toFloat()
-                : 0.0;
+        }
 
+        if (current != null && current.temperature != null) {
+            currentTempC = toF(current.temperature, 0.0);
+            hasData = true;
+            feelsLikeC = toF(current.feelsLikeTemperature, currentTempC);
+            highTempC = toF(current.highTemperature, currentTempC);
+            lowTempC = toF(current.lowTemperature, currentTempC);
+            condition = toN(current.condition, Weather.CONDITION_UNKNOWN);
+            precipChance = toN(current.precipitationChance, 0);
+            humidity = toN(current.relativeHumidity, 0);
             if (current.windSpeed != null) {
-                windSpeedMs = (current.windSpeed as Numeric).toFloat();
-                windBearingDeg = (current.windBearing != null)
-                    ? (current.windBearing as Number)
-                    : 0;
+                windSpeedMs = toF(current.windSpeed, 0.0);
+                windBearingDeg = toN(current.windBearing, 0);
                 hasWind = true;
-            } else {
-                hasWind = false;
             }
-
-            computeSolarWindow(current.observationLocationPosition, nowMoment);
+            var pos = null;
+            try { pos = current.observationLocationPosition; } catch (e) { pos = null; }
+            computeSolarWindow(pos, nowMoment);
         } else {
             computeSolarWindow(null, nowMoment);
+            statusText = OnlineUse.status();
+            if (statusText == null) { statusText = OnlineWx.enabled() ? "WEATHER SYNCING" : "NO WEATHER"; }
         }
 
-        var hourly = Weather.getHourlyForecast();
-        if (hourly != null && hourly.size() > 0) {
+        if (hasData && hourly != null && hourly.size() > 0) {
             populateForecastSectors(hourly, nowMoment, step);
         }
+    }
+
+    //! Any numeric reading (Number, Float, Double, Long, or a String a phone app handed back) to Float.
+    static function toF(v, fallback as Float) as Float {
+        if (v == null) { return fallback; }
+        if (v instanceof Lang.Number || v instanceof Lang.Float || v instanceof Lang.Double || v instanceof Lang.Long) { return v.toFloat(); }
+        return fallback;
+    }
+
+    static function toN(v, fallback as Number) as Number {
+        if (v == null) { return fallback; }
+        if (v instanceof Lang.Number) { return v; }
+        if (v instanceof Lang.Float || v instanceof Lang.Double || v instanceof Lang.Long) { return v.toNumber(); }
+        return fallback;
     }
 
     private function computeSolarWindow(loc as Position.Location?, nowMoment as Time.Moment) as Void {
@@ -127,8 +161,18 @@ class WeatherModel {
 
         sunriseHour = 6.5;
         sunsetHour = 18.5;
+        solarKnown = false;
+        polar = 0;
+        nowHour = nowHourF;
 
-        if (loc != null) {
+        if (loc == null) {
+            // Garmin weather carries no station position on some watches: use the place the backup knows.
+            var p = OnlineWx.location();
+            if (p != null) {
+                loc = new Position.Location({ :latitude => p[0], :longitude => p[1], :format => :degrees });
+            }
+        }
+        if (loc != null && (Weather has :getSunrise)) {
             var sr = Weather.getSunrise(loc, nowMoment);
             var ss = Weather.getSunset(loc, nowMoment);
             if (sr != null && ss != null) {
@@ -136,15 +180,24 @@ class WeatherModel {
                 var ssInfo = Gregorian.info(ss as Time.Moment, Time.FORMAT_SHORT);
                 sunriseHour = srInfo.hour.toFloat() + (srInfo.min.toFloat() / 60.0);
                 sunsetHour = ssInfo.hour.toFloat() + (ssInfo.min.toFloat() / 60.0);
+                solarKnown = true;
+            } else {
+                // No sunrise or sunset today: polar day or polar night, from latitude x solar declination.
+                var doy = (nowMoment.value() / 86400) % 365;
+                var decl = 23.44 * Math.sin(2.0 * Math.PI * (doy - 81).toFloat() / 365.0);
+                var lat = loc.toDegrees()[0];
+                polar = (lat * decl > 0) ? 1 : 2;
+                solarKnown = true;
             }
         }
 
         if (sunsetHour <= sunriseHour + 0.5) {
             sunriseHour = 6.5;
             sunsetHour = 18.5;
+            if (polar == 0) { solarKnown = false; }
         }
 
-        isDaylight = (nowHourF >= sunriseHour && nowHourF <= sunsetHour);
+        isDaylight = (polar == 1) || (polar == 0 && nowHourF >= sunriseHour && nowHourF <= sunsetHour);
         if (isDaylight) {
             solarProgress = clampFloat((nowHourF - sunriseHour) / (sunsetHour - sunriseHour), 0.0, 1.0);
         } else {
@@ -155,7 +208,7 @@ class WeatherModel {
     }
 
     private function populateForecastSectors(
-        hourly as Array<Weather.HourlyForecast>,
+        hourly as Array,
         nowMoment as Time.Moment,
         stepHours as Number
     ) as Void {
@@ -173,19 +226,13 @@ class WeatherModel {
 
             if (best != null) {
                 if (best.forecastTime != null) {
-                    var fInfo = Gregorian.info(best.forecastTime as Time.Moment, Time.FORMAT_SHORT);
+                    var fInfo = Gregorian.info(best.forecastTime, Time.FORMAT_SHORT);
                     sec.hour24 = fInfo.hour;
                 }
-                sec.tempC = (best.temperature != null)
-                    ? (best.temperature as Numeric).toFloat()
-                    : currentTempC;
-                sec.precipChance = (best.precipitationChance != null)
-                    ? (best.precipitationChance as Number)
-                    : 0;
-                sec.condition = (best.condition != null)
-                    ? (best.condition as Number)
-                    : condition;
-                sec.valid = true;
+                sec.tempC = toF(best.temperature, currentTempC);
+                sec.precipChance = toN(best.precipitationChance, 0);
+                sec.condition = toN(best.condition, condition);
+                sec.valid = (best.temperature != null);
 
                 if (sec.precipChance > highestPrecip && sec.precipChance >= 45) {
                     highestPrecip = sec.precipChance;
@@ -198,17 +245,17 @@ class WeatherModel {
     }
 
     private function findClosestHourly(
-        hourly as Array<Weather.HourlyForecast>,
+        hourly as Array,
         targetSec as Number,
         fallbackIdx as Number
-    ) as Weather.HourlyForecast? {
-        var bestItem = null as Weather.HourlyForecast?;
+    ) {
+        var bestItem = null;
         var bestDiff = 9999999;
 
         for (var j = 0; j < hourly.size(); j++) {
             var item = hourly[j];
             if (item != null && item.forecastTime != null) {
-                var diff = ((item.forecastTime as Time.Moment).value() - targetSec).abs();
+                var diff = (item.forecastTime.value() - targetSec).abs();
                 if (diff < bestDiff) {
                     bestDiff = diff;
                     bestItem = item;
@@ -216,9 +263,8 @@ class WeatherModel {
             }
         }
 
-        if (bestItem == null && fallbackIdx >= 0 && fallbackIdx < hourly.size()) {
-            bestItem = hourly[fallbackIdx];
-        }
+        // A forecast hour more than 90 minutes from the target belongs to another slot: leave the sector empty.
+        if (bestDiff > 5400) { return null; }
         return bestItem;
     }
 
@@ -257,7 +303,7 @@ class WeatherModel {
             case Weather.CONDITION_HAZY: return "FOG";
             case Weather.CONDITION_WINDY: return "WINDY";
             case Weather.CONDITION_HAIL: return "HAIL";
-            default: return "SYNC";
+            default: return "";
         }
     }
 

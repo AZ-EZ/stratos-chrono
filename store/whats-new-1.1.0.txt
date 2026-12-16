@@ -1,0 +1,7 @@
+v1.1.0 — Weather that works everywhere, cleaner dial.
+- Weather fix: when Garmin weather is missing or over 3 hours old (common on fenix 6), the face now fetches an Open-Meteo forecast through your phone. New settings: Weather source, and an optional Weather location (latitude, longitude). The face says what to do if no location is known yet (SET WEATHER LOCATION) instead of "NO WX".
+- New icon set: crisp, consistent glyphs for weather, heart rate, barometer, steps, Body Battery and battery, drawn on a pixel grid and anti-aliased on AMOLED.
+- Decluttered fields: icon + value instead of text labels (no more BPM/STP/hPa/BB), condition text removed, precipitation % shown only from 30%.
+- Every Garmin weather condition now has a proper icon (drizzle, showers, freezing rain, mostly clear and more).
+- Text sizes adapt to each watch's fonts, so nothing collides on fenix 8 / epix.
+- Added fenix 6, fenix 6S Pro, fenix 8 Solar, Forerunner 570 and Forerunner 970.

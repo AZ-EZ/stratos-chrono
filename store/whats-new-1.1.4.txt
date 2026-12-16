@@ -1,0 +1,18 @@
+v1.1.4 — Brighter icons.
+- Weather icons are brighter and bolder: pure white clouds, a saturated yellow sun, thicker rain, snow and fog, and about 15% larger.
+
+v1.1.3 — Bigger, brighter, bolder.
+- New weather icons: bright, crisp full-colour art pre-rendered for every screen size (AMOLED) and pixel-exact 64-colour art for MIP watches, with a dark-ink set for the Nordic Alabaster theme.
+- Much bigger digits: the time and current temperature now use Garmin's large numeric fonts; field values are a size up.
+- Thicker arc gauges with rounded ends and an end marker; both arcs now fill upward.
+- Cleaner layout: two data fields per side (plus the two arc fields). If you used a third row, it moves up automatically.
+
+v1.1.2 — Your fields, your way.
+- All data fields configurable (27 data types) with their own size, bold option and colour.
+- Now also on fenix 7 Pro / 7S Pro, Forerunner 165 / 255S / 255 Music / 745 / 945, Enduro, Venu 2 family, MARQ 2, D2 Mach 1 and Instinct 3 AMOLED.
+
+v1.1.1 — Weather that works everywhere.
+- Open-Meteo weather backup through your phone when Garmin weather is missing (common on fenix 6), with an optional Weather location setting.
+- New icon set, decluttered fields; added fenix 6, fenix 6S Pro, fenix 8 Solar, Forerunner 570 and 970.
+
+v1.0.0 — Initial release.

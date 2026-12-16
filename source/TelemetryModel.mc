@@ -23,12 +23,87 @@ class TelemetryModel {
     public var batteryPct as Number = 100;
     public var batteryDays as Float = 0.0;
 
+    // Extra fenix 6 data for the configurable fields (-1 / null = not available on this watch)
+    public var calories as Number = -1;
+    public var distanceCm as Number = -1;
+    public var floors as Number = -1;
+    public var floorsGoal as Number = 10;
+    public var intensityWeek as Number = -1;
+    public var intensityGoal as Number = 150;
+    public var activeToday as Number = -1;
+    public var stress as Number = -1;
+    public var spo2 as Number = -1;
+    public var respiration as Number = -1;
+    public var recoveryHours as Number = -1;
+    public var altitudeM as Float? = null;
+    public var deviceTempC as Float? = null;
+    public var notifications as Number = 0;
+    public var alarms as Number = 0;
+    public var phoneConnected as Boolean = false;
+
     function refresh() as Void {
         refreshHeartRate();
         refreshSteps();
         refreshPressure();
         refreshBodyBattery();
         refreshBattery();
+        try { refreshExtra(); } catch (e) { }
+    }
+
+    private function newest(iter) {
+        if (iter == null) { return null; }
+        var sample = iter.next();
+        while (sample != null) {
+            if (sample.data != null) { return sample.data; }
+            sample = iter.next();
+        }
+        return null;
+    }
+
+    private function refreshExtra() as Void {
+        var am = ActivityMonitor.getInfo();
+        if (am != null) {
+            calories = (am.calories != null) ? (am.calories as Number) : -1;
+            distanceCm = (am.distance != null) ? (am.distance as Number) : -1;
+            if (am has :floorsClimbed && am.floorsClimbed != null) {
+                floors = am.floorsClimbed as Number;
+                if (am has :floorsClimbedGoal && am.floorsClimbedGoal != null && (am.floorsClimbedGoal as Number) > 0) { floorsGoal = am.floorsClimbedGoal as Number; }
+            }
+            if (am has :activeMinutesWeek && am.activeMinutesWeek != null) {
+                intensityWeek = (am.activeMinutesWeek as ActivityMonitor.ActiveMinutes).total as Number;
+                if (am has :activeMinutesWeekGoal && am.activeMinutesWeekGoal != null && (am.activeMinutesWeekGoal as Number) > 0) { intensityGoal = am.activeMinutesWeekGoal as Number; }
+            }
+            if (am has :activeMinutesDay && am.activeMinutesDay != null) {
+                activeToday = (am.activeMinutesDay as ActivityMonitor.ActiveMinutes).total as Number;
+            }
+            if (am has :respirationRate && am.respirationRate != null) { respiration = (am.respirationRate as Numeric).toNumber(); }
+            if (am has :timeToRecovery && am.timeToRecovery != null) { recoveryHours = (am.timeToRecovery as Numeric).toNumber(); }
+        }
+        if (SensorHistory has :getStressHistory) {
+            var v = newest(SensorHistory.getStressHistory({ :period => 1, :order => SensorHistory.ORDER_NEWEST_FIRST }));
+            stress = (v != null) ? (v as Numeric).toNumber() : -1;
+        }
+        if (SensorHistory has :getOxygenSaturationHistory) {
+            var v = newest(SensorHistory.getOxygenSaturationHistory({ :period => 1, :order => SensorHistory.ORDER_NEWEST_FIRST }));
+            spo2 = (v != null) ? (v as Numeric).toNumber() : -1;
+        }
+        var act = Activity.getActivityInfo();
+        altitudeM = null;
+        if (act != null && act.altitude != null) {
+            altitudeM = (act.altitude as Numeric).toFloat();
+        } else if (SensorHistory has :getElevationHistory) {
+            var v = newest(SensorHistory.getElevationHistory({ :period => 1, :order => SensorHistory.ORDER_NEWEST_FIRST }));
+            if (v != null) { altitudeM = (v as Numeric).toFloat(); }
+        }
+        deviceTempC = null;
+        if (SensorHistory has :getTemperatureHistory) {
+            var v = newest(SensorHistory.getTemperatureHistory({ :period => 1, :order => SensorHistory.ORDER_NEWEST_FIRST }));
+            if (v != null) { deviceTempC = (v as Numeric).toFloat(); }
+        }
+        var ds = System.getDeviceSettings();
+        notifications = (ds.notificationCount != null) ? ds.notificationCount : 0;
+        alarms = (ds.alarmCount != null) ? ds.alarmCount : 0;
+        phoneConnected = ds.phoneConnected;
     }
 
     private function refreshHeartRate() as Void {

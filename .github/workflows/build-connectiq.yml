@@ -34,7 +34,9 @@ jobs:
           developerKey: ./developer_key.der
           outputPath: bin/StratosChrono-fenix847mm.prg
           device: fenix847mm
-          typeCheck: '3'
+          # Same level as the store release (build.sh): the Open-Meteo backup (OnlineWx.mc) and icon helpers
+          # are untyped Monkey C shared with the other AZWatchFaces faces.
+          typeCheck: '1'
 
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4

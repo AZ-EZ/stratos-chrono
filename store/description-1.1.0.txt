@@ -1,0 +1,12 @@
+Stratos Chrono by AZwatchfaces unites skeleton-watch mechanics with alpine meteorology and endurance telemetry, crafted for vibrant Garmin AMOLED displays (fenix 8, epix Pro, Forerunner 965/970/570/265, Venu 3) and sunlight-readable MIP watches (fenix 8 Solar, fenix 7/6, Forerunner 955/255, Enduro 3).
+
+Signature Features:
+- 4-Sector Forecast Fan (+3h/+6h/+9h/+12h or +2h/+4h/+6h/+8h): temperature-coloured rim, weather icon, temperature, precipitation curtain (with % from 30%) and storm highlighting.
+- Current weather: icon and temperature, today's high/low, and a wind arrow with speed (km/h, mph, m/s or knots).
+- Weather everywhere: uses Garmin weather, and when it is missing or over 3 hours old, fetches an Open-Meteo forecast through your phone. Optional "Weather location" setting (latitude, longitude) for watches that know no position yet.
+- Openwork Dauphine hands and a bracketed digital time with date.
+- Clean icon + value fields: heart rate (zone colour from Z3), barometer with 6h trend and storm-drop alert, steps (green at goal), Body Battery and watch battery arcs.
+- Solar horizon arc with real sunrise/sunset, and a peripheral seconds cursor (power-budgeted on MIP); burn-in-safe always-on mode on AMOLED.
+- 4 Themes: Obsidian Nocturne, Nordic Alabaster, Aviation Stealth and Solaris Titanium.
+
+Permissions: Positioning and SensorHistory are used on the watch for sunrise/sunset and barometric trends. Background and Communications are used only for the Open-Meteo weather backup: the location, rounded to about 10 km, is sent to api.open-meteo.com through the Garmin Connect app. No other data is collected or sent. Set "Weather source" to "Garmin only" to switch the backup off.
