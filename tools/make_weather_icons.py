@@ -24,19 +24,19 @@ CW, CH = 48.0, 40.0          # design canvas (units); origin at the centre, +y d
 
 def sizes(screen):
     r = screen / 2.0
-    hero = max(28, round(0.28 * r))
-    fan = max(16, round(0.15 * r))
+    hero = max(30, round(0.32 * r))
+    fan = max(17, round(0.16 * r))
     return {"H": (hero, round(hero * CH / CW)), "F": (fan, round(fan * CH / CW))}
 
 
 # ---- colours -------------------------------------------------------------------------------
 # Each entry: (top, bottom) gradient for AMOLED, flat colour for MIP is taken from the MIP table.
 AMOLED_D = {
-    "cloud": ("#FFFFFF", "#C9D6E6"), "cloud_base": "#93A7BE", "cloud_rear": ("#B4C3D4", "#8FA0B4"),
-    "cloud_dark": ("#C3CEDB", "#7F90A4"), "sun": ("#FFF27A", "#FFB300"), "sun_tick": "#FFC21A",
-    "moon": ("#FFF6C8", "#E8CF74"), "spark": "#FFFFFF", "rain": "#52C6FF", "rain_heavy": "#2E9BFF",
-    "bolt": ("#FFE14A", "#FF9F0A"), "snow": "#EAF7FF", "fog": ("#FFFFFF", "#AEB9C6"), "wind": "#DDF3FF",
-    "wind_tip": "#7FD4FF", "unknown": "#8A96A6", "halo": "#000000",
+    "cloud": ("#FFFFFF", "#E6EDF6"), "cloud_base": "#BCCADB", "cloud_rear": ("#D3DCE7", "#B3C0CF"),
+    "cloud_dark": ("#D9E0E9", "#A6B4C4"), "sun": ("#FFF35C", "#FFC000"), "sun_tick": "#FFB000",
+    "moon": ("#FFF6C8", "#E8CF74"), "spark": "#FFFFFF", "rain": "#3FC0FF", "rain_heavy": "#1E90FF",
+    "bolt": ("#FFF04A", "#FFB000"), "snow": "#FFFFFF", "fog": ("#FFFFFF", "#D2DAE4"), "wind": "#F0FAFF",
+    "wind_tip": "#7FD4FF", "unknown": "#A9B4C2", "halo": "#000000",
 }
 MIP_D = {
     "cloud": "#FFFFFF", "cloud_base": "#AAAAAA", "cloud_rear": "#AAAAAA", "cloud_dark": "#AAAAAA",
@@ -149,7 +149,7 @@ class Art:
             major = (i % (n // 4) == 0)
             r0, r1 = (10.5, 16.0) if major else (11.0, 15.0)
             self.stroke(tick, [(x + dx * r0 * s, y + dy * r0 * s), (x + dx * r1 * s, y + dy * r1 * s)],
-                        (2.8 if self.small else 2.4) * s)
+                        (3.2 if self.small else 2.8) * s)
         self.paint(tick, "sun_tick")
         disc = self.mask()
         self.circle(disc, x, y, 8.5 * s)
@@ -189,7 +189,7 @@ class Art:
             for i in range(arms):
                 a = math.pi * i / arms
                 dx, dy = math.sin(a) * r, math.cos(a) * r
-                self.stroke(m, [(x - dx, y - dy), (x + dx, y + dy)], 2.0 if self.small else 1.8)
+                self.stroke(m, [(x - dx, y - dy), (x + dx, y + dy)], 2.4 if self.small else 2.2)
         self.paint(m, "snow")
 
     def finish(self, halo):
@@ -242,7 +242,7 @@ def draw(kind, w, h, colors, mip, small):
         dark = kind in (6, 7)
         a.cloud(0, -6, body="cloud_dark" if dark else "cloud")
         if kind == 5:
-            a.streaks([-6, 6] if small else [-9, 0, 9], 9, 16, 2.8 if small else 2.6, "rain")
+            a.streaks([-6, 6] if small else [-9, 0, 9], 9, 16, 3.2 if small else 3.0, "rain")
         elif kind == 6:
             a.streaks([-10, 0, 10] if small else [-12, -4, 4, 12], 8.5, 17, 3.0, "rain_heavy")
         elif kind == 7:
@@ -254,7 +254,7 @@ def draw(kind, w, h, colors, mip, small):
             if not small:
                 a.streaks([-13, 13], 9, 15, 2.4, "rain")
         elif kind == 8:
-            a.flakes([(-7, 13), (7, 13)] if small else [(-9, 12), (0, 16), (9, 12)], 4.0 if small else 3.4)
+            a.flakes([(-7, 13), (7, 13)] if small else [(-10, 12), (0, 16), (10, 12)], 4.4 if small else 4.0)
         else:
             a.streaks([-9], 9, 16, 2.6, "rain")
             a.flakes([(1, 13)], 3.6)
@@ -263,7 +263,7 @@ def draw(kind, w, h, colors, mip, small):
         m = a.mask()
         bars = [(-16, -9, 10), (-10, -3, 17), (-17, 3, 12), (-8, 9, 15)] if not small else [(-15, -7, 12), (-12, 0, 16), (-16, 7, 10)]
         for (x0, y, x1) in bars:
-            a.stroke(m, [(x0, y), (x1, y)], 3.6 if small else 3.2)
+            a.stroke(m, [(x0, y), (x1, y)], 4.0 if small else 3.6)
         a.paint(m, "fog")
     elif kind == 11:
         m = a.mask()
