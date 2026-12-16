@@ -707,8 +707,8 @@ class StratosRenderer {
                 // Sector temp at 0.46R
                 dc.setColor(pal.textPrimary, Graphics.COLOR_TRANSPARENT);
                 dc.drawText(
-                    cx + Math.round((r * 40) / 100 * cosC).toNumber(),
-                    cy - Math.round((r * 40) / 100 * sinC).toNumber(),
+                    cx + Math.round((r * 385) / 1000 * cosC).toNumber(),
+                    cy - Math.round((r * 385) / 1000 * sinC).toNumber(),
                     tempFont,
                     TelemetryModel.formatTemp(sec.tempC, tempUnitMode),
                     Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER
@@ -718,8 +718,8 @@ class StratosRenderer {
                 if (sec.precipChance >= 30) {
                     dc.setColor(isAlert ? pal.accentAlert : pal.accentPrimary, Graphics.COLOR_TRANSPARENT);
                     dc.drawText(
-                        cx + Math.round((r * 30) / 100 * cosC).toNumber(),
-                        cy - Math.round((r * 30) / 100 * sinC).toNumber(),
+                        cx + Math.round((r * 285) / 1000 * cosC).toNumber(),
+                        cy - Math.round((r * 285) / 1000 * sinC).toNumber(),
                         Graphics.FONT_XTINY,
                         sec.precipChance.toString() + "%",
                         Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER

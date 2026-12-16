@@ -25,7 +25,7 @@ CW, CH = 48.0, 40.0          # design canvas (units); origin at the centre, +y d
 def sizes(screen):
     r = screen / 2.0
     hero = max(30, round(0.32 * r))
-    fan = max(17, round(0.16 * r))
+    fan = max(19, round(0.19 * r))
     return {"H": (hero, round(hero * CH / CW)), "F": (fan, round(fan * CH / CW))}
 
 
@@ -34,7 +34,7 @@ def sizes(screen):
 AMOLED_D = {
     "cloud": ("#FFFFFF", "#F1F5FA"), "cloud_base": "#DCE4EE", "cloud_rear": ("#D3DCE7", "#B3C0CF"),
     "cloud_dark": ("#E2E8EF", "#B8C4D2"), "sun": ("#FFF35C", "#FFC000"), "sun_tick": "#FFB000",
-    "moon": ("#FFF6C8", "#E8CF74"), "spark": "#FFFFFF", "rain": "#3FC0FF", "rain_heavy": "#1E90FF",
+    "moon": ("#FFFDEB", "#F7E6A8"), "spark": "#FFFFFF", "rain": "#3FC0FF", "rain_heavy": "#1E90FF",
     "bolt": ("#FFF04A", "#FFB000"), "snow": "#FFFFFF", "fog": ("#FFFFFF", "#D2DAE4"), "wind": "#F0FAFF",
     "wind_tip": "#7FD4FF", "unknown": "#FFFFFF", "halo": "#000000",
 }
@@ -122,11 +122,11 @@ class Art:
     def cloud(self, x, y, s=1.0, body="cloud", sep=True):
         m = self.mask()
         # Full cumulus: wide flat base, big central dome, two shoulder domes (fills the icon box like WOP's).
-        self.rrect(m, x - 21 * s, y + 1 * s, x + 21 * s, y + 11.5 * s, 5.2 * s)
+        self.rrect(m, x - 22.5 * s, y + 1 * s, x + 22.5 * s, y + 11.5 * s, 5.2 * s)
         self.circle(m, x - 2.5 * s, y - 2.5 * s, 10.8 * s)
-        self.circle(m, x - 13 * s, y + 3 * s, 6.5 * s)
+        self.circle(m, x - 14 * s, y + 3 * s, 6.5 * s)
         if not self.small:
-            self.circle(m, x + 10.5 * s, y + 1 * s, 7.4 * s)
+            self.circle(m, x + 11.5 * s, y + 1 * s, 7.4 * s)
         else:
             self.circle(m, x + 10 * s, y + 2 * s, 7 * s)
         if sep:
@@ -135,7 +135,7 @@ class Art:
         if body == "cloud":
             # Darker base band gives the cloud weight (one flat band on MIP).
             band = self.mask()
-            self.rrect(band, x - 21 * s, y + (9.8 if not self.mip else 9.6) * s, x + 21 * s, y + 11.5 * s, 2.4 * s)
+            self.rrect(band, x - 22.5 * s, y + (9.8 if not self.mip else 9.6) * s, x + 22.5 * s, y + 11.5 * s, 2.4 * s)
             band = ImageChops.multiply(band, m)
             self.paint(band, "cloud_base")
         return m
@@ -230,7 +230,7 @@ def draw(kind, w, h, colors, mip, small):
     if kind == 0:
         a.sun(0, 0, 1.15)
     elif kind == 1:
-        a.moon(0, 0, 1.15)
+        a.moon(0, 1, 1.32)
     elif kind in (2, 3):
         if kind == 2:
             a.sun(9, -8, 0.75, only_upper=True)
