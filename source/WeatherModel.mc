@@ -45,6 +45,12 @@ class WeatherModel {
 
     public var isDaylight as Boolean = true;
     public var sunriseHour as Float = 6.5;
+    //! True when sunrise / sunset come from a real location (false = 06:30 / 18:30 guess).
+    public var solarKnown as Boolean = false;
+    //! 0 normal, 1 polar day (sun never sets), 2 polar night (sun never rises).
+    public var polar as Number = 0;
+    //! Local time of the last refresh, in hours.
+    public var nowHour as Float = 12.0;
     public var sunsetHour as Float = 18.5;
     public var solarProgress as Float = 0.5;
 
@@ -155,6 +161,9 @@ class WeatherModel {
 
         sunriseHour = 6.5;
         sunsetHour = 18.5;
+        solarKnown = false;
+        polar = 0;
+        nowHour = nowHourF;
 
         if (loc == null) {
             // Garmin weather carries no station position on some watches: use the place the backup knows.
@@ -171,15 +180,24 @@ class WeatherModel {
                 var ssInfo = Gregorian.info(ss as Time.Moment, Time.FORMAT_SHORT);
                 sunriseHour = srInfo.hour.toFloat() + (srInfo.min.toFloat() / 60.0);
                 sunsetHour = ssInfo.hour.toFloat() + (ssInfo.min.toFloat() / 60.0);
+                solarKnown = true;
+            } else {
+                // No sunrise or sunset today: polar day or polar night, from latitude x solar declination.
+                var doy = (nowMoment.value() / 86400) % 365;
+                var decl = 23.44 * Math.sin(2.0 * Math.PI * (doy - 81).toFloat() / 365.0);
+                var lat = loc.toDegrees()[0];
+                polar = (lat * decl > 0) ? 1 : 2;
+                solarKnown = true;
             }
         }
 
         if (sunsetHour <= sunriseHour + 0.5) {
             sunriseHour = 6.5;
             sunsetHour = 18.5;
+            if (polar == 0) { solarKnown = false; }
         }
 
-        isDaylight = (nowHourF >= sunriseHour && nowHourF <= sunsetHour);
+        isDaylight = (polar == 1) || (polar == 0 && nowHourF >= sunriseHour && nowHourF <= sunsetHour);
         if (isDaylight) {
             solarProgress = clampFloat((nowHourF - sunriseHour) / (sunsetHour - sunriseHour), 0.0, 1.0);
         } else {

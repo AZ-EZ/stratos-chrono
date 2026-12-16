@@ -245,56 +245,107 @@ class StratosRenderer {
             drawNumeral(dc, cx, cy, r, hr, pal);
         }
 
-        // Unified Top Solar Horizon Arc (128° clockwise to 52° at 0.97R) with sunrise/sunset ticks
-        var solarR = (r * 97) / 100;
-        dc.setColor(pal.border, Graphics.COLOR_TRANSPARENT);
-        dc.setPenWidth(r >= 180 ? 3 : 2);
-        dc.drawArc(cx, cy, solarR, Graphics.ARC_CLOCKWISE, 128, 52);
-
-        // Horizon anchor pips at sunrise (128°) and sunset (52°)
-        dc.setPenWidth(1);
-        for (var e = 0; e < 2; e++) {
-            var ea = Math.toRadians(e == 0 ? 128.0 : 52.0);
-            dc.setColor(e == 0 ? pal.solarArc : pal.accentPrimary, Graphics.COLOR_TRANSPARENT);
-            dc.drawLine(
-                cx + Math.round((solarR - 3) * Math.cos(ea)).toNumber(),
-                cy - Math.round((solarR - 3) * Math.sin(ea)).toNumber(),
-                cx + Math.round((solarR + 3) * Math.cos(ea)).toNumber(),
-                cy - Math.round((solarR + 3) * Math.sin(ea)).toNumber()
-            );
-        }
-
-        var prog = weather.solarProgress;
-        var span = 76.0;
-        var pipDeg = 128.0 - (prog * span);
-        // Day: gold sun arc. Night: silver moon arc, sunset (left) to sunrise (right).
-        var moonArc = pal.isLight ? 0x64748B : (pal.isMip ? 0xAAAAAA : 0xC7D2E0);
-        var activeCol = weather.isDaylight ? pal.solarArc : moonArc;
-        if (prog > 0.02) {
-            dc.setColor(activeCol, Graphics.COLOR_TRANSPARENT);
-            dc.setPenWidth(r >= 180 ? 3 : 2);
-            dc.drawArc(cx, cy, solarR, Graphics.ARC_CLOCKWISE, 128, Math.round(pipDeg).toNumber());
-        }
-        // The sun (by day) or a crescent moon (by night) rides the arc, just inside the line so its rays stay on screen.
-        var pipRad = Math.toRadians(pipDeg);
-        var iconR = (r * 955) / 1000;
-        var px = cx + Math.round(iconR * Math.cos(pipRad)).toNumber();
-        var py = cy - Math.round(iconR * Math.sin(pipRad)).toNumber();
-        drawSkyBody(dc, px, py, r, weather.isDaylight, pal);
+        drawSkyRing(dc, cx, cy, r, weather, pal);
     }
 
-    //! Small sun (disc + 8 rays) or crescent moon for the daylight arc.
+    //! Ring angle (Garmin degrees: 0 = 3 o'clock, counter-clockwise positive) for a local hour. Solar noon sits at
+    //! 12 o'clock and solar midnight at 6; time runs clockwise at 15 degrees an hour, so the sun rises on the left.
+    private static function skyDeg(h as Float, noon as Float) as Float {
+        var d = 90.0 - 15.0 * (h - noon);
+        while (d < 0.0) { d += 360.0; }
+        while (d >= 360.0) { d -= 360.0; }
+        return d;
+    }
+
+    //! Clockwise arc from a to b (degrees), skipped when it would be empty.
+    private static function ringArc(dc as Graphics.Dc, cx as Number, cy as Number, rr as Number, a as Float, b as Float) as Void {
+        var ia = Math.round(a).toNumber() % 360;
+        var ib = Math.round(b).toNumber() % 360;
+        if (ia != ib) { dc.drawArc(cx, cy, rr, Graphics.ARC_CLOCKWISE, ia, ib); }
+    }
+
+    //! 24-hour sky ring at the dial's edge: a faint full track (dim gold day part, dim slate night part), the
+    //! elapsed part of today's day or tonight's night drawn bright, ticks at sunrise and sunset, and the sun or
+    //! tonight's moon riding the ring at the current time.
+    private static function drawSkyRing(dc as Graphics.Dc, cx as Number, cy as Number, r as Number, wx as WeatherModel, pal as ThemePalette) as Void {
+        var rr = (r * 975) / 1000;
+        var thin = (r >= 180) ? 2 : 1;
+        var bold = (r >= 180) ? 3 : 2;
+        var dayDim = pal.isLight ? 0xE8D9A8 : (pal.isMip ? 0x555500 : 0x4A3A14);
+        var nightDim = pal.isLight ? 0xCBD5E1 : (pal.isMip ? 0x555555 : 0x2A3444);
+        var nightCol = pal.isLight ? 0x64748B : (pal.isMip ? 0x55AAFF : 0xC7D2E0);
+        var sr = wx.sunriseHour;
+        var ss = wx.sunsetHour;
+        var noon = (sr + ss) / 2.0;
+        var now = wx.nowHour;
+        var aNow = skyDeg(now, noon);
+
+        dc.setPenWidth(thin);
+        if (wx.polar != 0) {
+            dc.setColor((wx.polar == 1) ? dayDim : nightDim, Graphics.COLOR_TRANSPARENT);
+            dc.drawCircle(cx, cy, rr);
+        } else {
+            var aRise = skyDeg(sr, noon);
+            var aSet = skyDeg(ss, noon);
+            dc.setColor(dayDim, Graphics.COLOR_TRANSPARENT);
+            ringArc(dc, cx, cy, rr, aRise, aSet);
+            dc.setColor(nightDim, Graphics.COLOR_TRANSPARENT);
+            ringArc(dc, cx, cy, rr, aSet, aRise);
+
+            // Elapsed part of the current day or night, bright (thin when the times are only a guess).
+            dc.setPenWidth(wx.solarKnown ? bold : thin);
+            dc.setColor(wx.isDaylight ? pal.solarArc : nightCol, Graphics.COLOR_TRANSPARENT);
+            ringArc(dc, cx, cy, rr, wx.isDaylight ? aRise : aSet, aNow);
+
+            // Horizon ticks at sunrise and sunset.
+            dc.setPenWidth(1);
+            dc.setColor(pal.tickMajor, Graphics.COLOR_TRANSPARENT);
+            var t0 = (r * 950) / 1000;
+            var t1 = (r * 995) / 1000;
+            var ends = [aRise, aSet];
+            for (var e = 0; e < 2; e++) {
+                var ea = Math.toRadians(ends[e]);
+                dc.drawLine(cx + Math.round(t0 * Math.cos(ea)).toNumber(), cy - Math.round(t0 * Math.sin(ea)).toNumber(),
+                            cx + Math.round(t1 * Math.cos(ea)).toNumber(), cy - Math.round(t1 * Math.sin(ea)).toNumber());
+            }
+        }
+        dc.setPenWidth(1);
+
+        // The sun or the moon, kept fully on screen.
+        var day = wx.isDaylight;
+        var ext = day ? sunRays(r) : moonRadius(r);
+        var ir = rr;
+        if (ir > r - ext - 1) { ir = r - ext - 1; }
+        var na = Math.toRadians(aNow);
+        drawSkyBody(dc, cx + Math.round(ir * Math.cos(na)).toNumber(), cy - Math.round(ir * Math.sin(na)).toNumber(), r, day, pal);
+    }
+
+    private static function sunDisc(r as Number) as Number {
+        var d = (r * 18) / 1000;
+        return (d < 3) ? 3 : d;
+    }
+
+    private static function sunRays(r as Number) as Number {
+        var e = (r * 32) / 1000;
+        var m = sunDisc(r) + 3;
+        return (e < m) ? m : e;
+    }
+
+    private static function moonRadius(r as Number) as Number {
+        var m = (r * 30) / 1000;
+        return (m < 6) ? 6 : m;
+    }
+
+    //! Small sun (disc + 8 rays) by day, tonight's phased moon by night, each on a dial-coloured halo.
     private static function drawSkyBody(dc as Graphics.Dc, px as Number, py as Number, r as Number, day as Boolean, pal as ThemePalette) as Void {
-        var disc = (r * 25) / 1000;
-        if (disc < 3) { disc = 3; }
-        // dark ring so the icon separates from the arc line and the numerals
         if (day) {
+            var disc = sunDisc(r);
+            var r1 = sunRays(r);
             dc.setColor(pal.bg, Graphics.COLOR_TRANSPARENT);
-            dc.fillCircle(px, py, disc + 4);
+            dc.fillCircle(px, py, r1 + 1);
             dc.setColor(pal.solarArc, Graphics.COLOR_TRANSPARENT);
             dc.setPenWidth((r >= 180) ? 2 : 1);
             var r0 = disc + 2;
-            var r1 = disc + ((r >= 180) ? 6 : 4);
             for (var k = 0; k < 8; k++) {
                 var a = Math.toRadians(k * 45.0);
                 var ca = Math.cos(a);
@@ -305,8 +356,7 @@ class StratosRenderer {
             dc.setPenWidth(1);
             dc.fillCircle(px, py, disc);
         } else {
-            var mr = (r * 4) / 100;
-            if (mr < 5) { mr = 5; }
+            var mr = moonRadius(r);
             dc.setColor(pal.bg, Graphics.COLOR_TRANSPARENT);
             dc.fillCircle(px, py, mr + 2);
             drawMoonPhase(dc, px, py, mr, pal);
