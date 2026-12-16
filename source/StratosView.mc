@@ -52,6 +52,23 @@ class StratosView extends WatchUi.WatchFace {
         _isBurnInAmoled = (dev has :requiresBurnInProtection) ? dev.requiresBurnInProtection : false;
         _cachedPalette = new ThemePalette(_themeId, !_isBurnInAmoled);
         _lastRefreshSec = -1;
+
+        // Configurable fields: type, size, bold and colour for each of the 7 slots.
+        var defaults = [1, 12, 2, 19, 21, 7, 14];
+        for (var i = 0; i < 7; i++) {
+            var t = readNumberProp("F" + i + "Type", defaults[i]);
+            _renderOpts.fieldType[i] = (t >= 0 && t < FieldData.COUNT) ? t : defaults[i];
+            var z = readNumberProp("F" + i + "Size", 1);
+            _renderOpts.fieldSize[i] = (z >= 0 && z <= 2) ? z : 1;
+            _renderOpts.fieldBold[i] = readBoolProp("F" + i + "Bold", false);
+            var c = readNumberProp("F" + i + "Color", -1);
+            _renderOpts.fieldColor[i] = (c >= 0 && c <= 0xFFFFFF) ? c : -1;
+        }
+    }
+
+    //! New backup weather arrived: read it on the next draw.
+    function forceRefresh() as Void {
+        _lastRefreshSec = -1;
     }
 
     function disablePartialUpdates() as Void {
@@ -181,11 +198,14 @@ class StratosView extends WatchUi.WatchFace {
 
     private function readNumberProp(key as String, fallback as Number) as Number {
         var val = Properties.getValue(key);
+        // Some phone app versions hand a list setting back as text.
+        if (val instanceof String) { val = (val as String).toNumber(); }
         return (val instanceof Number) ? (val as Number) : fallback;
     }
 
     private function readBoolProp(key as String, fallback as Boolean) as Boolean {
         var val = Properties.getValue(key);
+        if (val instanceof Number) { return (val as Number) != 0; }
         return (val instanceof Boolean) ? (val as Boolean) : fallback;
     }
 }

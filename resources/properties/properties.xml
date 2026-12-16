@@ -6,4 +6,36 @@
     <property id="ShowSeconds" type="boolean">true</property>
     <property id="ShowDigitalTime" type="boolean">true</property>
     <property id="AodShowWeather" type="boolean">true</property>
+    <property id="WeatherSource" type="number">0</property>
+    <property id="WeatherPlace" type="string"></property>
+<!-- FIELDS BEGIN (tools/make_settings.py) -->
+    <property id="F0Type" type="number">1</property>
+    <property id="F0Size" type="number">1</property>
+    <property id="F0Bold" type="boolean">false</property>
+    <property id="F0Color" type="number">-1</property>
+    <property id="F1Type" type="number">12</property>
+    <property id="F1Size" type="number">1</property>
+    <property id="F1Bold" type="boolean">false</property>
+    <property id="F1Color" type="number">-1</property>
+    <property id="F2Type" type="number">2</property>
+    <property id="F2Size" type="number">1</property>
+    <property id="F2Bold" type="boolean">false</property>
+    <property id="F2Color" type="number">-1</property>
+    <property id="F3Type" type="number">19</property>
+    <property id="F3Size" type="number">1</property>
+    <property id="F3Bold" type="boolean">false</property>
+    <property id="F3Color" type="number">-1</property>
+    <property id="F4Type" type="number">21</property>
+    <property id="F4Size" type="number">1</property>
+    <property id="F4Bold" type="boolean">false</property>
+    <property id="F4Color" type="number">-1</property>
+    <property id="F5Type" type="number">7</property>
+    <property id="F5Size" type="number">1</property>
+    <property id="F5Bold" type="boolean">false</property>
+    <property id="F5Color" type="number">-1</property>
+    <property id="F6Type" type="number">14</property>
+    <property id="F6Size" type="number">1</property>
+    <property id="F6Bold" type="boolean">false</property>
+    <property id="F6Color" type="number">-1</property>
+<!-- FIELDS END -->
 </properties>

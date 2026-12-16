@@ -1,0 +1,14 @@
+v1.1.2 — Your fields, your way.
+- All 7 data fields are now configurable in Connect IQ settings: right top / middle / bottom, left middle / bottom, and the two upper arc gauges.
+- 27 data types: heart rate, steps, distance, calories, floors, intensity minutes, active minutes, Body Battery, stress, Pulse Ox, respiration, recovery time, barometer + trend, altitude, watch temperature, battery %, battery days, notifications, phone connection, alarms, high/low, feels like, wind, humidity, chance of rain, UV index and next sunrise/sunset (or Off).
+- Each field has its own size (small, medium, large), bold option and colour (auto or 11 colours).
+- The upper arcs show the chosen field's gauge (steps goal, Body Battery, battery, stress, floors, ...).
+
+v1.1.1 — Weather that works everywhere, cleaner dial.
+- Weather fix: when Garmin weather is missing or over 3 hours old (common on fenix 6), the face now fetches an Open-Meteo forecast through your phone. New settings: Weather source, and an optional Weather location (latitude, longitude). The face says what to do if no location is known yet (SET WEATHER LOCATION) instead of "NO WX".
+- New icon set: crisp, consistent glyphs drawn on a pixel grid and anti-aliased on AMOLED.
+- Decluttered fields: icon + value instead of text labels, condition text removed, precipitation % shown only from 30%.
+- Every Garmin weather condition now has a proper icon; text sizes adapt to each watch's fonts.
+- Added fenix 6, fenix 6S Pro, fenix 8 Solar, Forerunner 570 and Forerunner 970.
+
+v1.0.0 — Initial release.

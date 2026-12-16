@@ -12,6 +12,15 @@ class StratosRenderOpts {
     public var showDigitalTime as Boolean = true;
     public var showSeconds as Boolean = true;
     public var aodShowWeather as Boolean = true;
+    // Configurable fields, by slot: 0-2 right column (top, middle, bottom), 3-4 left (middle, bottom),
+    // 5 upper-left arc, 6 upper-right arc.
+    public var fieldType as Array<Number> = [1, 12, 2, 19, 21, 7, 14] as Array<Number>;
+    public var fieldSize as Array<Number> = [1, 1, 1, 1, 1, 1, 1] as Array<Number>;
+    public var fieldBold as Array<Boolean> = [false, false, false, false, false, false, false] as Array<Boolean>;
+    public var fieldColor as Array<Number> = [-1, -1, -1, -1, -1, -1, -1] as Array<Number>;
+    public var fd as FieldData = new FieldData();
+    public var cx as Number = 0;
+    public var cy as Number = 0;
 }
 
 //! Pure rendering engine for Stratos Chrono (full dial, 1Hz bezel cursor, and AMOLED AOD).
@@ -30,8 +39,14 @@ class StratosRenderer {
         var cx = w / 2;
         var cy = h / 2;
         var r = ((w < h) ? w : h) / 2;
+        opts.cx = cx;
+        opts.cy = cy;
 
         // 1. Deep Dial Canvas & Recessed Inner Disc
+        if (dc has :setAntiAlias) {
+            // Smooth edges on high-density AMOLED screens; MIP glyphs sit on whole pixels and stay crisp without it.
+            dc.setAntiAlias(!pal.isMip);
+        }
         dc.setColor(pal.bg, pal.bg);
         dc.clear();
 
@@ -51,16 +66,16 @@ class StratosRenderer {
         }
 
         // 4. Upper Corner Power-Reserve Arcs (0.78R, labels safely inward at 0.60R)
-        drawCornerBatteryArcs(dc, cx, cy, r, tel, pal);
+        drawCornerBatteryArcs(dc, cx, cy, r, tel, pal, weather, opts);
 
         // 5. Upper-Center Machined Split-Bezel Chrono Aperture (HH:MM + Weekday Date)
         drawTopChronoBridge(dc, cx, cy, r, nowInfo, opts.is24Hour, opts.showDigitalTime, pal);
 
         // 6. Left Stage: Live Weather Nowcast & Circular Wind Compass (y <= cy + 0.09R)
-        drawCurrentWeatherStage(dc, cx, cy, r, weather, pal, opts.tempUnitMode, opts.windUnitMode);
+        drawCurrentWeatherStage(dc, cx, cy, r, weather, pal, tel, opts);
 
         // 7. Right Stage: Biometric & Barometric Telemetry (HR + Z1-Z5, Baro sparkline, Steps)
-        drawTelemetryStage(dc, cx, cy, r, tel, pal);
+        drawTelemetryStage(dc, cx, cy, r, tel, pal, weather, opts);
 
         // 8. Lower Amphitheater: 4-Sector Radial Retrograde Meteo-Fan (210°..330°, r=0.21R..0.78R)
         drawRetrogradeMeteoFan(dc, cx, cy, r, weather, pal, opts.tempUnitMode);
@@ -105,8 +120,12 @@ class StratosRenderer {
         dc.setColor(Graphics.COLOR_BLACK, Graphics.COLOR_BLACK);
         dc.clear();
 
-        var shiftX = ((nowInfo.min * 5) % 13) - 6;
-        var shiftY = ((nowInfo.min * 3) % 13) - 6;
+        // Burn-in shift: 8 points of a convex octagon (radius ~5 px), visited 135 degrees apart each minute.
+        // No three consecutive positions are collinear, so a line (hand rail, pip) never sits on the same pixels
+        // for more than 2 minutes, even when the jump runs along its own direction.
+        var p = nowInfo.min % 8;
+        var shiftX = [5, -4, 0, 4, -5, 4, 0, -4][p];
+        var shiftY = [0, 4, -5, 4, 0, -4, 5, -4][p];
         var cx = (w / 2) + shiftX;
         var cy = (h / 2) + shiftY;
         var r = ((w < h) ? w : h) / 2;
@@ -254,68 +273,121 @@ class StratosRenderer {
         dc.fillCircle(px, py, r >= 180 ? 4 : 3);
     }
 
-    //! Draws upper-left Body Battery & upper-right Watch Battery arcs (0.78R) with labels inward (0.60R).
+    //! Largest system font whose height is at most maxH pixels (system font sizes differ a lot between watches).
+    static function fontFor(dc as Graphics.Dc, maxH as Number) as Graphics.FontType {
+        var fonts = [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL, Graphics.FONT_TINY] as Array<Graphics.FontType>;
+        for (var i = 0; i < fonts.size(); i++) {
+            if (dc.getFontHeight(fonts[i]) <= maxH) { return fonts[i]; }
+        }
+        return Graphics.FONT_XTINY;
+    }
+
+    //! Grid unit for data glyphs (13u box): 13 px on 260 px screens, 26 px on 454 px screens.
+    static function glyphUnit(r as Number) as Number {
+        var u = (r + 50) / 100;
+        return (u < 1) ? 1 : u;
+    }
+
+    //! One configurable field: glyph centred at (gx, y), value to its right, in the slot's size, weight and colour.
+    //! Returns the field's gauge ratio (for the arc slots), or -1.
+    private static function drawSlot(dc as Graphics.Dc, slot as Number, gx as Number, y as Number, r as Number,
+            tel as TelemetryModel, wx as WeatherModel, pal as ThemePalette, opts as StratosRenderOpts) as Float {
+        var type = opts.fieldType[slot];
+        if (type <= 0 || type >= FieldData.COUNT) { return -1.0; }
+        var fd = opts.fd;
+        fd.compute(type, tel, wx, pal, opts);
+        var size = opts.fieldSize[slot];
+        var custom = opts.fieldColor[slot];
+        var maxH = (size == 0) ? (r * 12) / 100 : ((size == 2) ? (r * 19) / 100 : (r * 15) / 100);
+        if (slot >= 5 && size == 2) { maxH = (r * 17) / 100; }
+        var font = fontFor(dc, maxH);
+        var u = glyphUnit(r);
+        if (size == 2) { u += 1; } else if (size == 0 && u > 1) { u -= 1; }
+        // Never taller than the row pitch (0.15R), so stacked fields cannot touch.
+        var uMax = (r * 135) / 13000;
+        if (uMax < 1) { uMax = 1; }
+        if (u > uMax) { u = uMax; }
+        var iconCol = (custom >= 0) ? custom : ((fd.state >= 0) ? fd.state : pal.textSecondary);
+        var valCol = (custom >= 0) ? custom : ((fd.state >= 0 && fd.state != pal.accentGood && fd.state != pal.accentPrimary) ? fd.state : pal.textPrimary);
+        var accent = (custom >= 0) ? custom : ((fd.state >= 0) ? fd.state : pal.accentPrimary);
+        if (type == 14 || type == 15) { accent = (fd.state >= 0) ? fd.state : pal.accentGood; }
+        if (type == 24 || type == 27) { accent = (custom >= 0) ? custom : pal.solarArc; }
+        var bg = pal.isMip ? pal.bg : pal.dialInner;
+        var gap = (r * 3) / 100;
+        if (gap < 3) { gap = 3; }
+
+        // Keep long values clear of the time box (upper-left slot) and of the dial edge (all others):
+        // the whole field slides left by any overflow.
+        var tw = dc.getTextWidthInPixels(fd.text, font) + (opts.fieldBold[slot] ? 1 : 0);
+        if (fd.trend != 99) { tw += 13 * u; }
+        var maxRight = 0;
+        if (slot == 5) {
+            maxRight = opts.cx - (r * 29) / 100;
+        } else {
+            var dy = (y - opts.cy).toFloat();
+            var edge = (r * 74) / 100;
+            maxRight = opts.cx + Math.sqrt(edge * edge - dy * dy).toNumber();
+        }
+        var over = gx + (13 * u) / 2 + gap + tw - maxRight;
+        if (over > 0) { gx -= over; }
+
+        VectorIcons.dataGlyph(dc, type, gx, y, u, iconCol, accent, bg, fd.extra);
+        var tx = gx + (13 * u) / 2 + gap;
+        dc.setColor(valCol, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(tx, y, font, fd.text, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+        if (opts.fieldBold[slot]) {
+            // Bold: the same text again one pixel to the right (system fonts have no bold face).
+            dc.drawText(tx + 1, y, font, fd.text, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+        }
+        if (fd.trend != 99) {
+            VectorIcons.trend(dc, tx + tw - (13 * u) / 2, y, u, fd.trend, (fd.state >= 0) ? fd.state : ((custom >= 0) ? custom : pal.textSecondary));
+        }
+        return fd.ratio;
+    }
+
+    //! Upper-left and upper-right arcs (0.78R), each with a configurable field inside; the arc shows the field's gauge.
     private static function drawCornerBatteryArcs(
         dc as Graphics.Dc,
         cx as Number,
         cy as Number,
         r as Number,
         tel as TelemetryModel,
-        pal as ThemePalette
+        pal as ThemePalette,
+        wx as WeatherModel,
+        opts as StratosRenderOpts
     ) as Void {
         var arcR = (r * 78) / 100;
         var penW = (r >= 180) ? 5 : 3;
-        var labelR = (r * 60) / 100;
-
-        // Body Battery (158° clockwise to 126°, span 32°)
-        dc.setColor(pal.dialRing, Graphics.COLOR_TRANSPARENT);
-        dc.setPenWidth(penW);
-        dc.drawArc(cx, cy, arcR, Graphics.ARC_CLOCKWISE, 158, 126);
-        if (tel.bodyBattery >= 0) {
-            var bbRatio = tel.bodyBattery.toFloat() / 100.0;
-            if (bbRatio > 1.0) { bbRatio = 1.0; }
-            var endDeg = Math.round(158.0 - (bbRatio * 32.0)).toNumber();
-            if (endDeg < 158) {
-                dc.setColor(pal.accentPrimary, Graphics.COLOR_TRANSPARENT);
-                dc.drawArc(cx, cy, arcR, Graphics.ARC_CLOCKWISE, 158, endDeg);
+        var labelR = (r * 62) / 100;
+        var starts = [158, 54];
+        var mids = [142.0, 38.0];
+        var shifts = [9, 10];
+        for (var k = 0; k < 2; k++) {
+            var slot = 5 + k;
+            if (opts.fieldType[slot] <= 0) { continue; }
+            var rad = Math.toRadians(mids[k]);
+            var gx = cx + Math.round(labelR * Math.cos(rad)).toNumber() - (r * shifts[k]) / 100;
+            var gy = cy - Math.round(labelR * Math.sin(rad)).toNumber();
+            dc.setPenWidth(1);
+            var ratio = drawSlot(dc, slot, gx, gy, r, tel, wx, pal, opts);
+            dc.setColor(pal.dialRing, Graphics.COLOR_TRANSPARENT);
+            dc.setPenWidth(penW);
+            dc.drawArc(cx, cy, arcR, Graphics.ARC_CLOCKWISE, starts[k], starts[k] - 32);
+            if (ratio > 0.0) {
+                var endDeg = Math.round(starts[k] - ratio * 32.0).toNumber();
+                if (endDeg < starts[k]) {
+                    var custom = opts.fieldColor[slot];
+                    var type = opts.fieldType[slot];
+                    var col = pal.accentPrimary;
+                    if (custom >= 0) { col = custom; }
+                    else if (opts.fd.state >= 0) { col = opts.fd.state; }
+                    else if (type == 14 || type == 15) { col = pal.accentGood; }
+                    dc.setColor(col, Graphics.COLOR_TRANSPARENT);
+                    dc.drawArc(cx, cy, arcR, Graphics.ARC_CLOCKWISE, starts[k], endDeg);
+                }
             }
+            dc.setPenWidth(1);
         }
-        var bbRad = Math.toRadians(142.0);
-        var bbStr = (tel.bodyBattery >= 0) ? ("BB " + tel.bodyBattery.toString()) : "BB --";
-        dc.setColor(pal.textSecondary, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(
-            cx + Math.round(labelR * Math.cos(bbRad)).toNumber(),
-            cy - Math.round(labelR * Math.sin(bbRad)).toNumber(),
-            Graphics.FONT_XTINY,
-            bbStr,
-            Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER
-        );
-
-        // Watch Battery (54° clockwise to 22°, span 32°)
-        dc.setColor(pal.dialRing, Graphics.COLOR_TRANSPARENT);
-        dc.setPenWidth(penW);
-        dc.drawArc(cx, cy, arcR, Graphics.ARC_CLOCKWISE, 54, 22);
-        var batRatio = tel.batteryPct.toFloat() / 100.0;
-        if (batRatio > 1.0) { batRatio = 1.0; }
-        var batCol = (tel.batteryPct <= 15) ? pal.accentAlert : ((tel.batteryPct <= 30) ? pal.accentSecondary : pal.accentGood);
-        var batEndDeg = Math.round(54.0 - (batRatio * 32.0)).toNumber();
-        if (batEndDeg < 54) {
-            dc.setColor(batCol, Graphics.COLOR_TRANSPARENT);
-            dc.drawArc(cx, cy, arcR, Graphics.ARC_CLOCKWISE, 54, batEndDeg);
-        }
-        var btRad = Math.toRadians(38.0);
-        var btStr = tel.batteryPct.toString() + "%";
-        if (tel.batteryDays >= 1.0) {
-            btStr = btStr + " " + Math.round(tel.batteryDays).toNumber().toString() + "d";
-        }
-        dc.setColor(pal.textSecondary, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(
-            cx + Math.round(labelR * Math.cos(btRad)).toNumber(),
-            cy - Math.round(labelR * Math.sin(btRad)).toNumber(),
-            Graphics.FONT_XTINY,
-            btStr,
-            Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER
-        );
     }
 
     //! Draws machined avionics split-bracket digital chrono bridge + tracked weekday date.
@@ -368,13 +440,13 @@ class StratosRenderer {
             dc.drawLine(boxX + boxW, boxY + boxH, boxX + boxW - tickL, boxY + boxH);
             dc.drawLine(boxX + boxW, boxY + boxH, boxX + boxW, boxY + boxH - tickL);
 
-            var timeFont = (r >= 160) ? Graphics.FONT_MEDIUM : Graphics.FONT_SMALL;
+            var timeFont = fontFor(dc, (boxH * 125) / 100);
             dc.setColor(pal.textPrimary, Graphics.COLOR_TRANSPARENT);
             dc.drawText(cx, boxY + (boxH / 2), timeFont, timeStr, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
         }
     }
 
-    //! Draws Left Stage strictly above Meteo-Fan wing (zero overlap).
+    //! Left stage: weather icon + temperature on top, then two configurable fields at -0.02R and +0.12R.
     private static function drawCurrentWeatherStage(
         dc as Graphics.Dc,
         cx as Number,
@@ -382,172 +454,74 @@ class StratosRenderer {
         r as Number,
         weather as WeatherModel,
         pal as ThemePalette,
-        tempUnitMode as Number,
-        windUnitMode as Number
+        tel as TelemetryModel,
+        opts as StratosRenderOpts
     ) as Void {
-        var stageX = cx - (r * 45) / 100;
         var row1Y = cy - (r * 17) / 100;
+        var row2Y = cy - (r * 2) / 100;
+        var row3Y = cy + (r * 12) / 100;
+        var bg = pal.isMip ? pal.bg : pal.dialInner;
 
         if (!weather.hasData) {
-            dc.setColor(pal.textMuted, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(stageX, row1Y, Graphics.FONT_XTINY, "NO WX", Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-            return;
+            // Say why, in two short lines, instead of leaving the stage blank.
+            var msg = (weather.statusText != null) ? (weather.statusText as String) : "NO WEATHER";
+            var l1 = msg;
+            var l2 = "";
+            var sp = msg.find(" ");
+            if (sp != null && msg.length() > 10) {
+                var best = sp as Number;
+                var half = msg.length() / 2;
+                for (var k = 0; k < msg.length(); k++) {
+                    if (msg.substring(k, k + 1).equals(" ") && (k - half).abs() < (best - half).abs()) { best = k; }
+                }
+                l1 = msg.substring(0, best);
+                l2 = msg.substring(best + 1, msg.length());
+            }
+            var mx = cx - (r * 43) / 100;
+            dc.setColor(pal.textSecondary, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(mx, row1Y - (r * 6) / 100, Graphics.FONT_XTINY, l1, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+            if (l2.length() > 0) {
+                dc.drawText(mx, row1Y + (r * 5) / 100, Graphics.FONT_XTINY, l2, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+            }
+        } else {
+            // Row 1: icon + hero temperature
+            var hu = heroUnit(r);
+            var iconX = cx - (r * 52) / 100;
+            VectorIcons.drawWeatherIcon(dc, weather.condition, iconX, row1Y, hu, weather.isDaylight, pal, bg, pal.textPrimary);
+            var tempFont = fontFor(dc, (r * 24) / 100);
+            dc.setColor(pal.textPrimary, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(iconX + (13 * hu) / 2 + (r * 3) / 100, row1Y, tempFont,
+                TelemetryModel.formatTemp(weather.currentTempC, opts.tempUnitMode),
+                Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
         }
 
-        // Row 1: Vector icon + Hero temperature
-        var iconR = (r * 11) / 100;
-        VectorIcons.drawWeatherIcon(dc, weather.condition, stageX - (r * 15) / 100, row1Y, iconR, weather.isDaylight, pal);
-
-        var tempStr = TelemetryModel.formatTemp(weather.currentTempC, tempUnitMode);
-        var tempFont = (r >= 160) ? Graphics.FONT_MEDIUM : Graphics.FONT_SMALL;
-        dc.setColor(pal.textPrimary, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(stageX + (r * 13) / 100, row1Y, tempFont, tempStr, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-
-        // Row 2: Condition + crisp space + Hi/Lo
-        var row2Y = cy - (r * 2) / 100;
-        var hiLoStr = WeatherModel.conditionLabel(weather.condition) + "  " +
-            TelemetryModel.formatTemp(weather.highTempC, tempUnitMode) + "/" +
-            TelemetryModel.formatTemp(weather.lowTempC, tempUnitMode);
-        dc.setColor(pal.textSecondary, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(stageX, row2Y, Graphics.FONT_XTINY, hiLoStr, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-
-        // Row 3: True circular Wind Compass Dial + Speed/Direction + Unit (always shown!)
-        var row3Y = cy + (r * 85) / 1000;
-        if (weather.hasWind) {
-            var compR = (r >= 180) ? 9 : 6;
-            var compX = stageX - (r * 24) / 100;
-            drawWindCompassDial(dc, compX, row3Y, compR, weather.windBearingDeg, pal);
-
-            var unitStr = (r >= 180) ? (" " + TelemetryModel.windUnitLabel(windUnitMode)) : TelemetryModel.windUnitLabel(windUnitMode).substring(0, 1);
-            var windStr = WeatherModel.cardinalDirection(weather.windBearingDeg) + " " +
-                TelemetryModel.formatWindSpeed(weather.windSpeedMs, windUnitMode) + unitStr;
-            dc.setColor(pal.textMuted, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(stageX + (r * 6) / 100, row3Y, Graphics.FONT_XTINY, windStr, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-        }
+        // Rows 2 and 3: configurable fields (defaults: high / low, wind)
+        var leftX = cx - (r * 60) / 100;
+        drawSlot(dc, 3, leftX, row2Y, r, tel, weather, pal, opts);
+        drawSlot(dc, 4, leftX, row3Y, r, tel, weather, pal, opts);
     }
 
-    private static function drawWindCompassDial(
-        dc as Graphics.Dc,
-        cx as Number,
-        cy as Number,
-        compR as Number,
-        bearingDeg as Number,
-        pal as ThemePalette
-    ) as Void {
-        dc.setColor(pal.border, Graphics.COLOR_TRANSPARENT);
-        dc.setPenWidth(1);
-        dc.drawCircle(cx, cy, compR);
-        dc.setColor(pal.textMuted, Graphics.COLOR_TRANSPARENT);
-        dc.drawPoint(cx, cy - compR);
-
-        var toRad = Math.toRadians(90.0 - (bearingDeg + 180).toFloat());
-        var inner = compR - 2;
-        var tipX = cx + Math.round(inner * Math.cos(toRad)).toNumber();
-        var tipY = cy - Math.round(inner * Math.sin(toRad)).toNumber();
-        var tailX = cx - Math.round((inner * 0.75) * Math.cos(toRad)).toNumber();
-        var tailY = cy + Math.round((inner * 0.75) * Math.sin(toRad)).toNumber();
-
-        dc.setColor(pal.accentPrimary, Graphics.COLOR_TRANSPARENT);
-        dc.setPenWidth(compR >= 8 ? 2 : 1);
-        dc.drawLine(tailX, tailY, tipX, tipY);
-
-        var leftBarb = toRad + 2.45;
-        var rightBarb = toRad - 2.45;
-        var barbLen = (compR >= 8) ? 4.0 : 3.0;
-        dc.drawLine(tipX, tipY, tipX + Math.round(barbLen * Math.cos(leftBarb)).toNumber(), tipY - Math.round(barbLen * Math.sin(leftBarb)).toNumber());
-        dc.drawLine(tipX, tipY, tipX + Math.round(barbLen * Math.cos(rightBarb)).toNumber(), tipY - Math.round(barbLen * Math.sin(rightBarb)).toNumber());
+    //! Grid unit for the main weather icon (26 px on 260 px screens, 52 px on 454 px screens).
+    static function heroUnit(r as Number) as Number {
+        var u = r / 55;
+        return (u < 2) ? 2 : u;
     }
 
-    //! Draws Right Stage: HR + Zone tag + Z1-Z5 bar, Barometer + vector arrow, Steps + goal bar.
+    //! Right stage: three configurable fields (defaults: heart rate, barometer, steps), glyphs centred at +0.33R.
     private static function drawTelemetryStage(
         dc as Graphics.Dc,
         cx as Number,
         cy as Number,
         r as Number,
         tel as TelemetryModel,
-        pal as ThemePalette
+        pal as ThemePalette,
+        wx as WeatherModel,
+        opts as StratosRenderOpts
     ) as Void {
-        var stageX = cx + (r * 45) / 100;
-        var row1Y = cy - (r * 19) / 100;
-        var barW = (r * 36) / 100;
-        var barX = stageX - (barW / 2);
-
-        // Row 1: HR + Zone badge
-        var zTag = (tel.hrZone > 0) ? (" Z" + tel.hrZone.toString()) : "";
-        var hrStr = (tel.heartRate > 0) ? (tel.heartRate.toString() + " BPM" + zTag) : "-- BPM";
-        var hrCol = (tel.hrZone >= 4) ? pal.accentAlert : ((tel.hrZone == 3) ? pal.accentSecondary : pal.textPrimary);
-        dc.setColor(hrCol, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(stageX, row1Y, Graphics.FONT_XTINY, hrStr, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-
-        var segW = (barW - 8) / 5;
-        var barY = row1Y + (r * 6) / 100;
-        for (var z = 1; z <= 5; z++) {
-            var segCol = pal.border;
-            if (tel.hrZone >= z) {
-                segCol = (z <= 2) ? pal.accentPrimary : ((z == 3) ? pal.accentGood : ((z == 4) ? pal.accentSecondary : pal.accentAlert));
-            }
-            dc.setColor(segCol, Graphics.COLOR_TRANSPARENT);
-            dc.fillRectangle(barX + ((z - 1) * (segW + 2)), barY, segW, 3);
-        }
-
-        // Row 2: Barometric Pressure + Vector Trend Arrow
-        var row2Y = cy - (r * 2) / 100;
-        var pStr = tel.pressureValid ? (Math.round(tel.pressureHpa).toNumber().toString() + " hPa") : "-- hPa";
-        if (tel.stormDropAlert) {
-            pStr = "! " + pStr;
-        }
-        var pCol = tel.stormDropAlert ? pal.accentAlert : pal.textSecondary;
-        dc.setColor(pCol, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(stageX - (r * 3) / 100, row2Y, Graphics.FONT_XTINY, pStr, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-        if (tel.pressureValid) {
-            var trendDir = 0;
-            if (tel.stormDropAlert) {
-                trendDir = -2;
-            } else if (tel.pressureDelta6h <= -1.2) {
-                trendDir = -1;
-            } else if (tel.pressureDelta6h >= 1.2) {
-                trendDir = 1;
-            }
-            drawBaroTrendVector(dc, stageX + (r * 22) / 100, row2Y, (r >= 180 ? 5 : 4), trendDir, pCol);
-        }
-
-        // Row 3: Daily Steps + Goal Progress Bar (strictly above 330° fan wing)
-        var row3Y = cy + (r * 8) / 100;
-        var stStr = TelemetryModel.formatCompactSteps(tel.steps) + " STP";
-        dc.setColor(pal.textPrimary, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(stageX, row3Y, Graphics.FONT_XTINY, stStr, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
-
-        var stBarY = row3Y + (r * 55) / 1000;
-        dc.setColor(pal.border, Graphics.COLOR_TRANSPARENT);
-        dc.fillRectangle(barX, stBarY, barW, 3);
-        var fillW = Math.round(barW * tel.stepRatio).toNumber();
-        if (fillW > 0) {
-            dc.setColor((tel.stepRatio >= 1.0) ? pal.accentGood : pal.accentPrimary, Graphics.COLOR_TRANSPARENT);
-            dc.fillRectangle(barX, stBarY, fillW, 3);
-        }
-    }
-
-    private static function drawBaroTrendVector(dc as Graphics.Dc, cx as Number, cy as Number, sz as Number, dir as Number, col as Number) as Void {
-        dc.setColor(col, Graphics.COLOR_TRANSPARENT);
-        dc.setPenWidth(sz >= 5 ? 2 : 1);
-        if (dir > 0) {
-            dc.drawLine(cx, cy + sz, cx, cy - sz);
-            dc.drawLine(cx - 3, cy - sz + 3, cx, cy - sz);
-            dc.drawLine(cx + 3, cy - sz + 3, cx, cy - sz);
-        } else if (dir < 0) {
-            dc.drawLine(cx, cy - sz, cx, cy + sz);
-            dc.drawLine(cx - 3, cy + sz - 3, cx, cy + sz);
-            dc.drawLine(cx + 3, cy + sz - 3, cx, cy + sz);
-            if (dir == -2) {
-                dc.drawLine(cx + 5, cy - sz, cx + 5, cy + sz);
-                dc.drawLine(cx + 3, cy + sz - 3, cx + 5, cy + sz);
-                dc.drawLine(cx + 7, cy + sz - 3, cx + 5, cy + sz);
-            }
-        } else {
-            dc.drawLine(cx - sz, cy, cx + sz, cy);
-            dc.drawLine(cx + sz - 3, cy - 2, cx + sz, cy);
-            dc.drawLine(cx + sz - 3, cy + 2, cx + sz, cy);
-        }
+        var gx = cx + (r * 33) / 100;
+        drawSlot(dc, 0, gx, cy - (r * 17) / 100, r, tel, wx, pal, opts);
+        drawSlot(dc, 1, gx, cy - (r * 2) / 100, r, tel, wx, pal, opts);
+        drawSlot(dc, 2, gx, cy + (r * 12) / 100, r, tel, wx, pal, opts);
     }
 
     //! Draws 4-Sector Radial Retrograde Meteo-Fan (210°..330°, r=0.21R..0.78R).
@@ -610,8 +584,8 @@ class StratosRenderer {
             // Hour tag at 0.69R
             dc.setColor(isAlert ? pal.accentAlert : pal.textSecondary, Graphics.COLOR_TRANSPARENT);
             dc.drawText(
-                cx + Math.round((r * 69) / 100 * cosC).toNumber(),
-                cy - Math.round((r * 69) / 100 * sinC).toNumber(),
+                cx + Math.round((r * 675) / 1000 * cosC).toNumber(),
+                cy - Math.round((r * 675) / 1000 * sinC).toNumber(),
                 Graphics.FONT_XTINY,
                 WeatherModel.formatHourTag(sec.hour24),
                 Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER
@@ -619,32 +593,36 @@ class StratosRenderer {
 
             if (sec.valid) {
                 // Weather icon at 0.575R
+                var fanU = r / 100;
+                if (fanU < 1) { fanU = 1; }
                 VectorIcons.drawWeatherIcon(
                     dc,
                     sec.condition,
-                    cx + Math.round((r * 575) / 1000 * cosC).toNumber(),
-                    cy - Math.round((r * 575) / 1000 * sinC).toNumber(),
-                    (r * 58) / 1000,
-                    (sec.hour24 >= 6 && sec.hour24 < 19),
-                    pal
+                    cx + Math.round((r * 54) / 100 * cosC).toNumber(),
+                    cy - Math.round((r * 54) / 100 * sinC).toNumber(),
+                    fanU,
+                    isDayHour(sec.hour24, weather),
+                    pal,
+                    (isAlert && !pal.isMip) ? pal.dialRing : pal.panelBg,
+                    pal.textPrimary
                 );
 
                 // Sector temp at 0.46R
                 dc.setColor(pal.textPrimary, Graphics.COLOR_TRANSPARENT);
                 dc.drawText(
-                    cx + Math.round((r * 46) / 100 * cosC).toNumber(),
-                    cy - Math.round((r * 46) / 100 * sinC).toNumber(),
+                    cx + Math.round((r * 405) / 1000 * cosC).toNumber(),
+                    cy - Math.round((r * 405) / 1000 * sinC).toNumber(),
                     Graphics.FONT_XTINY,
                     TelemetryModel.formatTemp(sec.tempC, tempUnitMode),
                     Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER
                 );
 
-                // High-contrast Precip % at 0.345R (clear of inner bar and radial spokes)
-                if (sec.precipChance >= 15) {
+                // Precip % at 0.345R only when it matters (the inner bar shows any chance from 15%)
+                if (sec.precipChance >= 30) {
                     dc.setColor(isAlert ? pal.accentAlert : pal.accentPrimary, Graphics.COLOR_TRANSPARENT);
                     dc.drawText(
-                        cx + Math.round((r * 345) / 1000 * cosC).toNumber(),
-                        cy - Math.round((r * 345) / 1000 * sinC).toNumber(),
+                        cx + Math.round((r * 30) / 100 * cosC).toNumber(),
+                        cy - Math.round((r * 30) / 100 * sinC).toNumber(),
                         Graphics.FONT_XTINY,
                         sec.precipChance.toString() + "%",
                         Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER
@@ -667,6 +645,12 @@ class StratosRenderer {
                 cy - Math.round(rOut * Math.sin(sRad)).toNumber()
             );
         }
+    }
+
+    //! Day or night for a forecast hour, from the real sunrise / sunset when known.
+    private static function isDayHour(hour24 as Number, weather as WeatherModel) as Boolean {
+        var h = hour24.toFloat() + 0.5;
+        return h >= weather.sunriseHour && h <= weather.sunsetHour;
     }
 
     private static function fillAnnularSector(
@@ -803,15 +787,14 @@ class StratosRenderer {
         var tx = cx + Math.round(len * ux).toNumber();
         var ty = cy + Math.round(len * uy).toNumber();
 
-        // Soft dimmed lume spearhead fill + smooth 2px skeleton rails
-        var tipPts = [
-            [cx + Math.round(skEnd * ux).toNumber(), cy + Math.round(skEnd * uy).toNumber()] as Graphics.Point2D,
-            [lx, ly] as Graphics.Point2D,
-            [tx, ty] as Graphics.Point2D,
-            [rxp, ryp] as Graphics.Point2D
-        ] as Array<Graphics.Point2D>;
+        // Dim lume spearhead as an outline only (AMOLED burn-in rule: no filled areas in low power)
+        var skx = cx + Math.round(skEnd * ux).toNumber();
+        var sky = cy + Math.round(skEnd * uy).toNumber();
         dc.setColor(tipCol, Graphics.COLOR_TRANSPARENT);
-        dc.fillPolygon(tipPts);
+        dc.setPenWidth(1);
+        dc.drawLine(skx, sky, lx, ly);
+        dc.drawLine(skx, sky, rxp, ryp);
+        dc.drawLine(skx, sky, tx, ty);
 
         dc.setColor(railCol, Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(2);
