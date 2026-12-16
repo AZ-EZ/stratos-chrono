@@ -25,7 +25,7 @@ CW, CH = 48.0, 40.0          # design canvas (units); origin at the centre, +y d
 def sizes(screen):
     r = screen / 2.0
     hero = max(30, round(0.32 * r))
-    fan = max(19, round(0.19 * r))
+    fan = max(19, round((0.19 if screen <= 280 else 0.155) * r))
     return {"H": (hero, round(hero * CH / CW)), "F": (fan, round(fan * CH / CW))}
 
 

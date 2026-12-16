@@ -267,7 +267,9 @@ class StratosRenderer {
         var prog = weather.solarProgress;
         var span = 76.0;
         var pipDeg = 128.0 - (prog * span);
-        var activeCol = weather.isDaylight ? pal.solarArc : pal.accentPrimary;
+        // Day: gold sun arc. Night: silver moon arc, sunset (left) to sunrise (right).
+        var moonArc = pal.isLight ? 0x64748B : (pal.isMip ? 0xAAAAAA : 0xC7D2E0);
+        var activeCol = weather.isDaylight ? pal.solarArc : moonArc;
         if (prog > 0.02) {
             dc.setColor(activeCol, Graphics.COLOR_TRANSPARENT);
             dc.setPenWidth(r >= 180 ? 3 : 2);
@@ -286,9 +288,9 @@ class StratosRenderer {
         var disc = (r * 25) / 1000;
         if (disc < 3) { disc = 3; }
         // dark ring so the icon separates from the arc line and the numerals
-        dc.setColor(pal.bg, Graphics.COLOR_TRANSPARENT);
-        dc.fillCircle(px, py, disc + (day ? 4 : 2));
         if (day) {
+            dc.setColor(pal.bg, Graphics.COLOR_TRANSPARENT);
+            dc.fillCircle(px, py, disc + 4);
             dc.setColor(pal.solarArc, Graphics.COLOR_TRANSPARENT);
             dc.setPenWidth((r >= 180) ? 2 : 1);
             var r0 = disc + 2;
@@ -303,11 +305,46 @@ class StratosRenderer {
             dc.setPenWidth(1);
             dc.fillCircle(px, py, disc);
         } else {
-            var moon = pal.isLight ? 0xB7860B : (pal.isMip ? 0xFFFFAA : 0xFFF2B0);
-            dc.setColor(moon, Graphics.COLOR_TRANSPARENT);
-            dc.fillCircle(px, py, disc + 1);
+            var mr = (r * 4) / 100;
+            if (mr < 5) { mr = 5; }
             dc.setColor(pal.bg, Graphics.COLOR_TRANSPARENT);
-            dc.fillCircle(px + (disc * 2) / 3, py - (disc * 2) / 3, disc);
+            dc.fillCircle(px, py, mr + 2);
+            drawMoonPhase(dc, px, py, mr, pal);
+        }
+    }
+
+    //! Moon phase 0..1 (0 = new, 0.5 = full) from the mean synodic month; good to about half a day.
+    static function moonPhase(nowSec as Number) as Float {
+        var days = (nowSec - 947182440).toFloat() / 86400.0;
+        var f = days / 29.530588853;
+        f = f - Math.floor(f);
+        return f;
+    }
+
+    //! The moon as it looks tonight: dim disc, lit part bounded by the limb and the terminator ellipse
+    //! (lit on the right while waxing, on the left while waning, as seen from the northern hemisphere).
+    private static function drawMoonPhase(dc as Graphics.Dc, px as Number, py as Number, rad as Number, pal as ThemePalette) as Void {
+        var lit = pal.isLight ? 0xB7860B : (pal.isMip ? 0xFFFFAA : 0xFFF4C4);
+        var dark = pal.isLight ? 0xCBD5E1 : (pal.isMip ? 0x555555 : 0x3A4352);
+        dc.setColor(dark, Graphics.COLOR_TRANSPARENT);
+        dc.fillCircle(px, py, rad);
+        var f = moonPhase(Time.now().value());
+        var waxing = f < 0.5;
+        var k = Math.cos(2.0 * Math.PI * f);
+        var side = waxing ? 1.0 : -1.0;
+        var pts = [] as Array<Graphics.Point2D>;
+        var n = 10;
+        for (var i = 0; i <= n; i++) {
+            var t = Math.PI * (i.toFloat() / n - 0.5);
+            pts.add([px + Math.round(side * rad * Math.cos(t)).toNumber(), py + Math.round(rad * Math.sin(t)).toNumber()] as Graphics.Point2D);
+        }
+        for (var i = n; i >= 0; i--) {
+            var t = Math.PI * (i.toFloat() / n - 0.5);
+            pts.add([px + Math.round(side * rad * k * Math.cos(t)).toNumber(), py + Math.round(rad * Math.sin(t)).toNumber()] as Graphics.Point2D);
+        }
+        if (f > 0.02 && f < 0.98) {
+            dc.setColor(lit, Graphics.COLOR_TRANSPARENT);
+            dc.fillPolygon(pts);
         }
     }
 
@@ -700,7 +737,7 @@ class StratosRenderer {
         fillAnnularSector(dc, cx, cy, rIn, rOut, startDeg, 330.0, pal.panelBg);
         var tempFont = fitFont(dc, "-00°", (r * 27) / 100, (r * 21) / 100,
             [Graphics.FONT_SMALL, Graphics.FONT_TINY, Graphics.FONT_XTINY] as Array<Graphics.FontType>);
-        var hourFont = fitFont(dc, "00h", (r * 22) / 100, (r * 13) / 100,
+        var hourFont = fitFont(dc, "00h", (r * 20) / 100, (r * 13) / 100,
             [Graphics.FONT_TINY, Graphics.FONT_XTINY] as Array<Graphics.FontType>);
 
         for (var i = 0; i < 4; i++) {
@@ -736,48 +773,46 @@ class StratosRenderer {
             var cosC = Math.cos(cRad);
             var sinC = Math.sin(cRad);
 
-            // Hour tag at 0.685R
+            // Lanes are stacked from the coloured rim inward, each sized by what it actually draws (its extent
+            // along this sector's radial direction), so hour tag, icon and temperature never touch on any screen.
+            var gap = r / 45;
+            if (gap < 2) { gap = 2; }
+            var ac = cosC.abs();
+            var asn = sinC.abs();
+            var hourStr = WeatherModel.formatHourTag(sec.hour24);
+            var hourHalf = radialHalf(dc.getTextWidthInPixels(hourStr, hourFont), digitHeight(hourFont), ac, asn);
+            var hourR = (r * 75) / 100 - gap - hourHalf;
             dc.setColor(isAlert ? pal.accentAlert : pal.textSecondary, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(
-                cx + Math.round((r * 67) / 100 * cosC).toNumber(),
-                cy - Math.round((r * 67) / 100 * sinC).toNumber(),
-                hourFont,
-                WeatherModel.formatHourTag(sec.hour24),
-                Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER
-            );
+            drawDigitsAt(dc, cx + Math.round(hourR * cosC).toNumber(), cy - Math.round(hourR * sinC).toNumber(), hourFont, hourStr);
 
             if (sec.valid) {
-                // Weather icon at 0.575R
-                WeatherIcons.draw(
-                    dc,
-                    sec.condition,
-                    cx + Math.round((r * 53) / 100 * cosC).toNumber(),
-                    cy - Math.round((r * 53) / 100 * sinC).toNumber(),
-                    isDayHour(sec.hour24, weather),
-                    false,
-                    pal.isLight
-                );
+                var isDay = isDayHour(sec.hour24, weather);
+                var bmp = WeatherIcons.bitmap(WeatherIcons.kindFor(sec.condition, isDay), false, pal.isLight);
+                var iw = (bmp != null) ? bmp.getWidth() : (r * 15) / 100;
+                var ih = (bmp != null) ? bmp.getHeight() : (r * 12) / 100;
+                var iconHalf = radialHalf(iw, ih, ac, asn);
+                var iconR = hourR - hourHalf - gap - iconHalf;
+                var ix = cx + Math.round(iconR * cosC).toNumber();
+                var iy = cy - Math.round(iconR * sinC).toNumber();
+                if (bmp != null) { dc.drawBitmap(ix - iw / 2, iy - ih / 2, bmp); }
 
-                // Sector temp at 0.46R
+                var tStr = TelemetryModel.formatTemp(sec.tempC, tempUnitMode);
+                var tHalf = radialHalf(dc.getTextWidthInPixels(tStr, tempFont), digitHeight(tempFont), ac, asn);
+                var tR = iconR - iconHalf - gap - tHalf;
+                var minT = (r * 24) / 100 + tHalf;
+                if (tR < minT) { tR = minT; }
                 dc.setColor(pal.textPrimary, Graphics.COLOR_TRANSPARENT);
-                dc.drawText(
-                    cx + Math.round((r * 385) / 1000 * cosC).toNumber(),
-                    cy - Math.round((r * 385) / 1000 * sinC).toNumber(),
-                    tempFont,
-                    TelemetryModel.formatTemp(sec.tempC, tempUnitMode),
-                    Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER
-                );
+                drawDigitsAt(dc, cx + Math.round(tR * cosC).toNumber(), cy - Math.round(tR * sinC).toNumber(), tempFont, tStr);
 
-                // Precip % at 0.345R only when it matters (the inner bar shows any chance from 15%)
+                // Precip % only when it matters and there is room above the inner rain bar.
                 if (sec.precipChance >= 30) {
-                    dc.setColor(isAlert ? pal.accentAlert : pal.accentPrimary, Graphics.COLOR_TRANSPARENT);
-                    dc.drawText(
-                        cx + Math.round((r * 285) / 1000 * cosC).toNumber(),
-                        cy - Math.round((r * 285) / 1000 * sinC).toNumber(),
-                        Graphics.FONT_XTINY,
-                        sec.precipChance.toString() + "%",
-                        Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER
-                    );
+                    var pStr = sec.precipChance.toString() + "%";
+                    var pHalf = radialHalf(dc.getTextWidthInPixels(pStr, Graphics.FONT_XTINY), digitHeight(Graphics.FONT_XTINY), ac, asn);
+                    var pR = tR - tHalf - gap - pHalf;
+                    if (pR - pHalf >= (r * 27) / 100) {
+                        dc.setColor(isAlert ? pal.accentAlert : pal.accentPrimary, Graphics.COLOR_TRANSPARENT);
+                        drawDigitsAt(dc, cx + Math.round(pR * cosC).toNumber(), cy - Math.round(pR * sinC).toNumber(), Graphics.FONT_XTINY, pStr);
+                    }
                 }
             }
         }
@@ -796,6 +831,21 @@ class StratosRenderer {
                 cy - Math.round(rOut * Math.sin(sRad)).toNumber()
             );
         }
+    }
+
+    //! Half the extent of a w x h box along a direction with |cos| = ac, |sin| = as.
+    private static function radialHalf(w as Number, h as Number, ac as Float, asn as Float) as Number {
+        // Elliptical estimate: glyphs and icons are rounded, so their empty box corners may overlap.
+        var a = w * ac;
+        var b = h * asn;
+        return Math.round(Math.sqrt(a * a + b * b) / 2.0).toNumber();
+    }
+
+    //! Draws text so that its digits (not the font cell) are centred on (x, y).
+    private static function drawDigitsAt(dc as Graphics.Dc, x as Number, y as Number, font as Graphics.FontType, text as String) as Void {
+        var asc = Graphics.getFontAscent(font);
+        var off = asc - digitHeight(font) / 2 - dc.getFontHeight(font) / 2;
+        dc.drawText(x, y - off, font, text, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
     }
 
     //! Day or night for a forecast hour, from the real sunrise / sunset when known.
