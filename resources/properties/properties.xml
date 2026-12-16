@@ -1,4 +1,5 @@
 <properties>
+    <property id="LayoutVer" type="number">1</property>
     <property id="ThemeId" type="number">0</property>
     <property id="ForecastStepHours" type="number">3</property>
     <property id="TempUnitMode" type="number">0</property>
@@ -13,15 +14,15 @@
     <property id="F0Size" type="number">1</property>
     <property id="F0Bold" type="boolean">false</property>
     <property id="F0Color" type="number">-1</property>
-    <property id="F1Type" type="number">12</property>
+    <property id="F1Type" type="number">2</property>
     <property id="F1Size" type="number">1</property>
     <property id="F1Bold" type="boolean">false</property>
     <property id="F1Color" type="number">-1</property>
-    <property id="F2Type" type="number">2</property>
+    <property id="F2Type" type="number">12</property>
     <property id="F2Size" type="number">1</property>
     <property id="F2Bold" type="boolean">false</property>
     <property id="F2Color" type="number">-1</property>
-    <property id="F3Type" type="number">19</property>
+    <property id="F3Type" type="number">21</property>
     <property id="F3Size" type="number">1</property>
     <property id="F3Bold" type="boolean">false</property>
     <property id="F3Color" type="number">-1</property>

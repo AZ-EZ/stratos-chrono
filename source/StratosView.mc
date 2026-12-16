@@ -53,8 +53,11 @@ class StratosView extends WatchUi.WatchFace {
         _cachedPalette = new ThemePalette(_themeId, !_isBurnInAmoled);
         _lastRefreshSec = -1;
 
-        // Configurable fields: type, size, bold and colour for each of the 7 slots.
-        var defaults = [1, 12, 2, 19, 21, 7, 14];
+        WeatherIcons.clear();
+        migrateLayout();
+
+        // Configurable fields: type, size, bold and colour for each of the 7 slots (2 and 4 retired in 1.1.3).
+        var defaults = [1, 2, 12, 21, 21, 7, 14];
         for (var i = 0; i < 7; i++) {
             var t = readNumberProp("F" + i + "Type", defaults[i]);
             _renderOpts.fieldType[i] = (t >= 0 && t < FieldData.COUNT) ? t : defaults[i];
@@ -69,6 +72,32 @@ class StratosView extends WatchUi.WatchFace {
     //! New backup weather arrived: read it on the next draw.
     function forceRefresh() as Void {
         _lastRefreshSec = -1;
+    }
+
+    //! 1.1.3 dropped the third row on each side. Someone who set those rows up keeps the data: a retired row moves
+    //! into the remaining row above it when that row still shows its old default.
+    private function migrateLayout() as Void {
+        if (readNumberProp("LayoutVer", 1) >= 2) { return; }
+        try {
+            // right: old defaults were F1 barometer (12), F2 steps (2); left: F3 high/low (19), F4 wind (21)
+            if (readNumberProp("F1Type", 12) == 12) { copySlot(2, 1); }
+            if (readNumberProp("F3Type", 19) == 19) { copySlot(4, 3); }
+            Properties.setValue("LayoutVer", 2);
+        } catch (e) {
+        }
+    }
+
+    private function copySlot(from as Number, to as Number) as Void {
+        var t = readNumberProp("F" + from + "Type", 0);
+        if (t <= 0) { return; }
+        Properties.setValue("F" + to + "Type", t);
+        Properties.setValue("F" + to + "Size", readNumberProp("F" + from + "Size", 1));
+        Properties.setValue("F" + to + "Bold", readBoolProp("F" + from + "Bold", false));
+        Properties.setValue("F" + to + "Color", readNumberProp("F" + from + "Color", -1));
+    }
+
+    function onHide() as Void {
+        WeatherIcons.clear();
     }
 
     function disablePartialUpdates() as Void {

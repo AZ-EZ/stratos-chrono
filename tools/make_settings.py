@@ -17,10 +17,11 @@ TYPES = [  # (id, label) in the order shown on the phone
     (20, "Weather: feels like"), (21, "Weather: wind"), (22, "Weather: humidity"), (23, "Weather: chance of rain"),
     (27, "Weather: UV index"), (24, "Next sunrise / sunset"),
 ]
-SLOTS = [  # (slot, setting title, default type)
-    (0, "Field 1: right, top", 1), (1, "Field 2: right, middle", 12), (2, "Field 3: right, bottom", 2),
-    (3, "Field 4: left, middle", 19), (4, "Field 5: left, bottom", 21),
-    (5, "Field 6: upper left (with arc gauge)", 7), (6, "Field 7: upper right (with arc gauge)", 14),
+SLOTS = [  # (slot, setting title, default type, shown in settings)
+    (0, "Field 1: right, top", 1, True), (1, "Field 2: right, bottom", 2, True),
+    (2, "(retired) right, third row", 12, False),
+    (3, "Field 3: left, under the weather", 21, True), (4, "(retired) left, third row", 21, False),
+    (5, "Field 4: upper left (with arc gauge)", 7, True), (6, "Field 5: upper right (with arc gauge)", 14, True),
 ]
 SIZES = [(0, "Small"), (1, "Medium"), (2, "Large")]
 COLORS = [(-1, "Auto (theme, alerts in colour)"), (0xFFFFFF, "White"), (0xAAAAAA, "Silver"), (0xFF5555, "Red"),
@@ -43,7 +44,7 @@ for i, label in SIZES:
 for k, (v, label) in enumerate(COLORS):
     strings.append(f'    <string id="FC{k}">{label}</string>')
 strings.append('    <string id="FBold">bold</string>')
-for slot, title, default in SLOTS:
+for slot, title, default, shown in SLOTS:
     strings.append(f'    <string id="F{slot}Title">{title}</string>')
     strings.append(f'    <string id="F{slot}SizeTitle">{title.split(":")[0]}: size</string>')
     strings.append(f'    <string id="F{slot}BoldTitle">{title.split(":")[0]}: bold</string>')
@@ -52,6 +53,8 @@ for slot, title, default in SLOTS:
               f'    <property id="F{slot}Size" type="number">1</property>',
               f'    <property id="F{slot}Bold" type="boolean">false</property>',
               f'    <property id="F{slot}Color" type="number">-1</property>']
+    if not shown:
+        continue
     ent = "".join(f'<listEntry value="{i}">@Strings.FT{i}</listEntry>' for i, _ in TYPES)
     settings.append(f'    <setting propertyKey="@Properties.F{slot}Type" title="@Strings.F{slot}Title"><settingConfig type="list">{ent}</settingConfig></setting>')
     ent = "".join(f'<listEntry value="{i}">@Strings.FS{i}</listEntry>' for i, _ in SIZES)

@@ -275,11 +275,34 @@ class StratosRenderer {
 
     //! Largest system font whose height is at most maxH pixels (system font sizes differ a lot between watches).
     static function fontFor(dc as Graphics.Dc, maxH as Number) as Graphics.FontType {
-        var fonts = [Graphics.FONT_MEDIUM, Graphics.FONT_SMALL, Graphics.FONT_TINY] as Array<Graphics.FontType>;
+        var fonts = [Graphics.FONT_LARGE, Graphics.FONT_MEDIUM, Graphics.FONT_SMALL, Graphics.FONT_TINY] as Array<Graphics.FontType>;
         for (var i = 0; i < fonts.size(); i++) {
             if (dc.getFontHeight(fonts[i]) <= maxH) { return fonts[i]; }
         }
         return Graphics.FONT_XTINY;
+    }
+
+    //! Largest of the candidate fonts whose cell height is at most maxH and in which `text` is at most maxW wide.
+    static function fitFont(dc as Graphics.Dc, text as String, maxW as Number, maxH as Number, fonts as Array<Graphics.FontType>) as Graphics.FontType {
+        for (var i = 0; i < fonts.size(); i++) {
+            if (dc.getFontHeight(fonts[i]) <= maxH && dc.getTextWidthInPixels(text, fonts[i]) <= maxW) { return fonts[i]; }
+        }
+        return fonts[fonts.size() - 1];
+    }
+
+    //! Visible digit height of a font (number fonts carry large empty margins above and below the digits).
+    static function digitHeight(font as Graphics.FontType) as Number {
+        return (Graphics.getFontAscent(font) * 80) / 100;
+    }
+
+    //! Largest numeric font whose digits are at most maxDigit tall and in which `text` is at most maxW wide.
+    static function numberFont(dc as Graphics.Dc, text as String, maxDigit as Number, maxW as Number) as Graphics.FontType {
+        var fonts = [Graphics.FONT_NUMBER_MEDIUM, Graphics.FONT_NUMBER_MILD, Graphics.FONT_LARGE, Graphics.FONT_MEDIUM,
+                     Graphics.FONT_SMALL, Graphics.FONT_TINY] as Array<Graphics.FontType>;
+        for (var i = 0; i < fonts.size(); i++) {
+            if (digitHeight(fonts[i]) <= maxDigit && dc.getTextWidthInPixels(text, fonts[i]) <= maxW) { return fonts[i]; }
+        }
+        return Graphics.FONT_TINY;
     }
 
     //! Grid unit for data glyphs (13u box): 13 px on 260 px screens, 26 px on 454 px screens.
@@ -298,13 +321,13 @@ class StratosRenderer {
         fd.compute(type, tel, wx, pal, opts);
         var size = opts.fieldSize[slot];
         var custom = opts.fieldColor[slot];
-        var maxH = (size == 0) ? (r * 12) / 100 : ((size == 2) ? (r * 19) / 100 : (r * 15) / 100);
-        if (slot >= 5 && size == 2) { maxH = (r * 17) / 100; }
+        var maxH = (size == 0) ? (r * 15) / 100 : ((size == 2) ? (r * 29) / 100 : (r * 23) / 100);
+        if (slot >= 5 && size == 2) { maxH = (r * 23) / 100; }
         var font = fontFor(dc, maxH);
         var u = glyphUnit(r);
-        if (size == 2) { u += 1; } else if (size == 0 && u > 1) { u -= 1; }
-        // Never taller than the row pitch (0.15R), so stacked fields cannot touch.
-        var uMax = (r * 135) / 13000;
+        if (size == 2 || (size == 1 && u >= 2)) { u += 1; }
+        // Never taller than the row pitch (0.22R), so stacked fields cannot touch.
+        var uMax = (r * 20) / 1300;
         if (uMax < 1) { uMax = 1; }
         if (u > uMax) { u = uMax; }
         var iconCol = (custom >= 0) ? custom : ((fd.state >= 0) ? fd.state : pal.textSecondary);
@@ -318,17 +341,28 @@ class StratosRenderer {
 
         // Keep long values clear of the time box (upper-left slot) and of the dial edge (all others):
         // the whole field slides left by any overflow.
-        var tw = dc.getTextWidthInPixels(fd.text, font) + (opts.fieldBold[slot] ? 1 : 0);
-        if (fd.trend != 99) { tw += 13 * u; }
         var maxRight = 0;
         if (slot == 5) {
-            maxRight = opts.cx - (r * 29) / 100;
+            maxRight = opts.cx - (r * 34) / 100;
         } else {
             var dy = (y - opts.cy).toFloat();
-            var edge = (r * 74) / 100;
+            var edge = (r * 70) / 100;
             maxRight = opts.cx + Math.sqrt(edge * edge - dy * dy).toNumber();
         }
-        var over = gx + (13 * u) / 2 + gap + tw - maxRight;
+        // A value too wide for its place first drops to a smaller font, then the whole field slides left.
+        var steps = [Graphics.FONT_LARGE, Graphics.FONT_MEDIUM, Graphics.FONT_SMALL, Graphics.FONT_TINY, Graphics.FONT_XTINY] as Array<Graphics.FontType>;
+        var si = 0;
+        while (si < steps.size() - 1 && steps[si] != font) { si++; }
+        var tw = 0;
+        var over = 0;
+        while (true) {
+            tw = dc.getTextWidthInPixels(fd.text, font) + (opts.fieldBold[slot] ? 1 : 0);
+            if (fd.trend != 99) { tw += 13 * u; }
+            over = gx + (13 * u) / 2 + gap + tw - maxRight;
+            if (over <= 0 || si >= steps.size() - 1) { break; }
+            si++;
+            font = steps[si];
+        }
         if (over > 0) { gx -= over; }
 
         VectorIcons.dataGlyph(dc, type, gx, y, u, iconCol, accent, bg, fd.extra);
@@ -345,7 +379,7 @@ class StratosRenderer {
         return fd.ratio;
     }
 
-    //! Upper-left and upper-right arcs (0.78R), each with a configurable field inside; the arc shows the field's gauge.
+    //! Upper-left and upper-right arc gauges (0.78R, thick, rounded, filling upward), each with a configurable field.
     private static function drawCornerBatteryArcs(
         dc as Graphics.Dc,
         cx as Number,
@@ -357,37 +391,57 @@ class StratosRenderer {
         opts as StratosRenderOpts
     ) as Void {
         var arcR = (r * 78) / 100;
-        var penW = (r >= 180) ? 5 : 3;
-        var labelR = (r * 62) / 100;
-        var starts = [158, 54];
-        var mids = [142.0, 38.0];
-        var shifts = [9, 10];
+        var penW = (r * 5) / 100;
+        if (penW < 6) { penW = 6; }
+        var track = pal.isLight ? 0xCBD5E1 : (pal.isMip ? 0x555555 : 0x1E2633);
+        var bg = pal.isMip ? pal.bg : pal.dialInner;
+        // Left gauge runs 162 -> 122 deg (clockwise), right 18 -> 58 deg (counter-clockwise): both fill upward.
+        var lowEnd = [162, 18];
+        var highEnd = [122, 58];
+        var gxs = [cx - (r * 56) / 100, cx + (r * 44) / 100];
+        var gy = cy - (r * 34) / 100;
         for (var k = 0; k < 2; k++) {
             var slot = 5 + k;
             if (opts.fieldType[slot] <= 0) { continue; }
-            var rad = Math.toRadians(mids[k]);
-            var gx = cx + Math.round(labelR * Math.cos(rad)).toNumber() - (r * shifts[k]) / 100;
-            var gy = cy - Math.round(labelR * Math.sin(rad)).toNumber();
             dc.setPenWidth(1);
-            var ratio = drawSlot(dc, slot, gx, gy, r, tel, wx, pal, opts);
-            dc.setColor(pal.dialRing, Graphics.COLOR_TRANSPARENT);
+            var ratio = drawSlot(dc, slot, gxs[k], gy, r, tel, wx, pal, opts);
+            var dir = (k == 0) ? Graphics.ARC_CLOCKWISE : Graphics.ARC_COUNTER_CLOCKWISE;
+            dc.setColor(track, Graphics.COLOR_TRANSPARENT);
             dc.setPenWidth(penW);
-            dc.drawArc(cx, cy, arcR, Graphics.ARC_CLOCKWISE, starts[k], starts[k] - 32);
-            if (ratio > 0.0) {
-                var endDeg = Math.round(starts[k] - ratio * 32.0).toNumber();
-                if (endDeg < starts[k]) {
-                    var custom = opts.fieldColor[slot];
-                    var type = opts.fieldType[slot];
-                    var col = pal.accentPrimary;
-                    if (custom >= 0) { col = custom; }
-                    else if (opts.fd.state >= 0) { col = opts.fd.state; }
-                    else if (type == 14 || type == 15) { col = pal.accentGood; }
-                    dc.setColor(col, Graphics.COLOR_TRANSPARENT);
-                    dc.drawArc(cx, cy, arcR, Graphics.ARC_CLOCKWISE, starts[k], endDeg);
-                }
-            }
+            dc.drawArc(cx, cy, arcR, dir, lowEnd[k], highEnd[k]);
             dc.setPenWidth(1);
+            capAt(dc, cx, cy, arcR, lowEnd[k].toFloat(), penW / 2);
+            capAt(dc, cx, cy, arcR, highEnd[k].toFloat(), penW / 2);
+            if (ratio > 0.0) {
+                var custom = opts.fieldColor[slot];
+                var type = opts.fieldType[slot];
+                var col = pal.accentPrimary;
+                if (custom >= 0) { col = custom; }
+                else if (opts.fd.state >= 0) { col = opts.fd.state; }
+                else if (type == 14 || type == 15) { col = pal.accentGood; }
+                var sign = (k == 0) ? -1.0 : 1.0;
+                var endDeg = lowEnd[k].toFloat() + sign * ratio * 40.0;
+                dc.setColor(col, Graphics.COLOR_TRANSPARENT);
+                if (ratio >= 0.03) {
+                    dc.setPenWidth(penW);
+                    dc.drawArc(cx, cy, arcR, dir, lowEnd[k], Math.round(endDeg).toNumber());
+                    dc.setPenWidth(1);
+                }
+                capAt(dc, cx, cy, arcR, lowEnd[k].toFloat(), penW / 2);
+                // End dot with a thin dial-coloured ring, like the solar pip.
+                var dotR = (penW * 3) / 4;
+                dc.setColor(bg, Graphics.COLOR_TRANSPARENT);
+                capAt(dc, cx, cy, arcR, endDeg, dotR + 1);
+                dc.setColor(col, Graphics.COLOR_TRANSPARENT);
+                capAt(dc, cx, cy, arcR, endDeg, dotR);
+            }
         }
+    }
+
+    //! Filled circle of radius rad on the circle of radius arcR at angle deg (Garmin degrees, 0 = 3 o'clock, CCW).
+    private static function capAt(dc as Graphics.Dc, cx as Number, cy as Number, arcR as Number, deg as Float, rad as Number) as Void {
+        var a = Math.toRadians(deg);
+        dc.fillCircle(cx + Math.round(arcR * Math.cos(a)).toNumber(), cy - Math.round(arcR * Math.sin(a)).toNumber(), rad);
     }
 
     //! Draws machined avionics split-bracket digital chrono bridge + tracked weekday date.
@@ -408,15 +462,17 @@ class StratosRenderer {
         var dateStr = dayNames[dowIdx] + " " + nowInfo.day.format("%02d") + " " + monthNames[monIdx];
 
         dc.setColor(pal.accentPrimary, Graphics.COLOR_TRANSPARENT);
-        dc.drawText(cx, cy - (r * 68) / 100, Graphics.FONT_XTINY, dateStr, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        var dateFont = fitFont(dc, dateStr, (r * 66) / 100, (r * 17) / 100, [Graphics.FONT_TINY, Graphics.FONT_XTINY] as Array<Graphics.FontType>);
+        dc.drawText(cx, cy - (r * 72) / 100, dateFont, dateStr, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
 
         if (showDigitalTime) {
             var dispH = is24Hour ? nowInfo.hour : (nowInfo.hour % 12 == 0 ? 12 : nowInfo.hour % 12);
-            var timeStr = dispH.format("%02d") + ":" + nowInfo.min.format("%02d");
-            var boxW = (r * 54) / 100;
-            var boxH = (r * 25) / 100;
+            var hh = dispH.format("%02d");
+            var mm = nowInfo.min.format("%02d");
+            var boxW = (r * 64) / 100;
+            var boxH = (r * 30) / 100;
             var boxX = cx - (boxW / 2);
-            var boxY = cy - (r * 57) / 100;
+            var boxY = cy - (r * 62) / 100;
 
             dc.setColor(pal.panelBg, Graphics.COLOR_TRANSPARENT);
             dc.fillRectangle(boxX, boxY, boxW, boxH);
@@ -440,13 +496,23 @@ class StratosRenderer {
             dc.drawLine(boxX + boxW, boxY + boxH, boxX + boxW - tickL, boxY + boxH);
             dc.drawLine(boxX + boxW, boxY + boxH, boxX + boxW, boxY + boxH - tickL);
 
-            var timeFont = fontFor(dc, (boxH * 125) / 100);
+            // Big numeric digits, hours and minutes set either side of a drawn colon (tight, font-independent).
+            var colonGap = (r * 4) / 100;
+            if (colonGap < 4) { colonGap = 4; }
+            var timeFont = numberFont(dc, "00", (r * 21) / 100, (boxW - 2 * colonGap - (r * 6) / 100) / 2);
+            var yc = boxY + (boxH / 2);
             dc.setColor(pal.textPrimary, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx, boxY + (boxH / 2), timeFont, timeStr, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+            dc.drawText(cx - colonGap, yc, timeFont, hh, Graphics.TEXT_JUSTIFY_RIGHT | Graphics.TEXT_JUSTIFY_VCENTER);
+            dc.drawText(cx + colonGap, yc, timeFont, mm, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+            var dot = (r * 3) / 100;
+            if (dot < 2) { dot = 2; }
+            var dh = digitHeight(timeFont);
+            dc.fillRectangle(cx - dot / 2, yc - dh / 4 - dot / 2, dot, dot);
+            dc.fillRectangle(cx - dot / 2, yc + dh / 4 - dot / 2, dot, dot);
         }
     }
 
-    //! Left stage: weather icon + temperature on top, then two configurable fields at -0.02R and +0.12R.
+    //! Left stage: weather icon + big temperature at -0.12R, one configurable field at +0.10R.
     private static function drawCurrentWeatherStage(
         dc as Graphics.Dc,
         cx as Number,
@@ -457,10 +523,8 @@ class StratosRenderer {
         tel as TelemetryModel,
         opts as StratosRenderOpts
     ) as Void {
-        var row1Y = cy - (r * 17) / 100;
-        var row2Y = cy - (r * 2) / 100;
-        var row3Y = cy + (r * 12) / 100;
-        var bg = pal.isMip ? pal.bg : pal.dialInner;
+        var row1Y = cy - (r * 12) / 100;
+        var row2Y = cy + (r * 10) / 100;
 
         if (!weather.hasData) {
             // Say why, in two short lines, instead of leaving the stage blank.
@@ -479,26 +543,32 @@ class StratosRenderer {
             }
             var mx = cx - (r * 43) / 100;
             dc.setColor(pal.textSecondary, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(mx, row1Y - (r * 6) / 100, Graphics.FONT_XTINY, l1, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+            dc.drawText(mx, row1Y - (r * 5) / 100, Graphics.FONT_XTINY, l1, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
             if (l2.length() > 0) {
-                dc.drawText(mx, row1Y + (r * 5) / 100, Graphics.FONT_XTINY, l2, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+                dc.drawText(mx, row1Y + (r * 6) / 100, Graphics.FONT_XTINY, l2, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
             }
         } else {
-            // Row 1: icon + hero temperature
-            var hu = heroUnit(r);
+            // Icon (pre-rendered bitmap) + big numeric temperature with a drawn degree ring.
             var iconX = cx - (r * 52) / 100;
-            VectorIcons.drawWeatherIcon(dc, weather.condition, iconX, row1Y, hu, weather.isDaylight, pal, bg, pal.textPrimary);
-            var tempFont = fontFor(dc, (r * 24) / 100);
+            var iw = WeatherIcons.draw(dc, weather.condition, iconX, row1Y, weather.isDaylight, true, pal.isLight);
+            if (iw == 0) { iw = (r * 28) / 100; }
+            var t = TelemetryModel.formatTemp(weather.currentTempC, opts.tempUnitMode);
+            t = t.substring(0, t.length() - 1);
+            var tx = iconX + iw / 2 + (r * 3) / 100;
+            var ring = (r * 25) / 1000;
+            if (ring < 2) { ring = 2; }
+            var maxW = (cx - (r * 8) / 100) - tx - 3 * ring;
+            var tf = numberFont(dc, t, (r * 18) / 100, maxW);
             dc.setColor(pal.textPrimary, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(iconX + (13 * hu) / 2 + (r * 3) / 100, row1Y, tempFont,
-                TelemetryModel.formatTemp(weather.currentTempC, opts.tempUnitMode),
-                Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+            dc.drawText(tx, row1Y, tf, t, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+            var dh = digitHeight(tf);
+            dc.setPenWidth((r >= 180) ? 3 : 2);
+            dc.drawCircle(tx + dc.getTextWidthInPixels(t, tf) + ring + 2, row1Y - dh / 2 + ring, ring);
+            dc.setPenWidth(1);
         }
 
-        // Rows 2 and 3: configurable fields (defaults: high / low, wind)
-        var leftX = cx - (r * 60) / 100;
-        drawSlot(dc, 3, leftX, row2Y, r, tel, weather, pal, opts);
-        drawSlot(dc, 4, leftX, row3Y, r, tel, weather, pal, opts);
+        // Configurable field (default: wind)
+        drawSlot(dc, 3, cx - (r * 60) / 100, row2Y, r, tel, weather, pal, opts);
     }
 
     //! Grid unit for the main weather icon (26 px on 260 px screens, 52 px on 454 px screens).
@@ -507,7 +577,7 @@ class StratosRenderer {
         return (u < 2) ? 2 : u;
     }
 
-    //! Right stage: three configurable fields (defaults: heart rate, barometer, steps), glyphs centred at +0.33R.
+    //! Right stage: two configurable fields (defaults: heart rate, steps), glyphs centred at +0.33R.
     private static function drawTelemetryStage(
         dc as Graphics.Dc,
         cx as Number,
@@ -519,9 +589,8 @@ class StratosRenderer {
         opts as StratosRenderOpts
     ) as Void {
         var gx = cx + (r * 33) / 100;
-        drawSlot(dc, 0, gx, cy - (r * 17) / 100, r, tel, wx, pal, opts);
-        drawSlot(dc, 1, gx, cy - (r * 2) / 100, r, tel, wx, pal, opts);
-        drawSlot(dc, 2, gx, cy + (r * 12) / 100, r, tel, wx, pal, opts);
+        drawSlot(dc, 0, gx, cy - (r * 12) / 100, r, tel, wx, pal, opts);
+        drawSlot(dc, 1, gx, cy + (r * 10) / 100, r, tel, wx, pal, opts);
     }
 
     //! Draws 4-Sector Radial Retrograde Meteo-Fan (210°..330°, r=0.21R..0.78R).
@@ -547,6 +616,10 @@ class StratosRenderer {
         var sectorSpan = 30.0;
 
         fillAnnularSector(dc, cx, cy, rIn, rOut, startDeg, 330.0, pal.panelBg);
+        var tempFont = fitFont(dc, "-00°", (r * 27) / 100, (r * 21) / 100,
+            [Graphics.FONT_SMALL, Graphics.FONT_TINY, Graphics.FONT_XTINY] as Array<Graphics.FontType>);
+        var hourFont = fitFont(dc, "00h", (r * 22) / 100, (r * 13) / 100,
+            [Graphics.FONT_TINY, Graphics.FONT_XTINY] as Array<Graphics.FontType>);
 
         for (var i = 0; i < 4; i++) {
             var a0 = startDeg + (i * sectorSpan);
@@ -581,38 +654,34 @@ class StratosRenderer {
             var cosC = Math.cos(cRad);
             var sinC = Math.sin(cRad);
 
-            // Hour tag at 0.69R
+            // Hour tag at 0.685R
             dc.setColor(isAlert ? pal.accentAlert : pal.textSecondary, Graphics.COLOR_TRANSPARENT);
             dc.drawText(
-                cx + Math.round((r * 675) / 1000 * cosC).toNumber(),
-                cy - Math.round((r * 675) / 1000 * sinC).toNumber(),
-                Graphics.FONT_XTINY,
+                cx + Math.round((r * 695) / 1000 * cosC).toNumber(),
+                cy - Math.round((r * 695) / 1000 * sinC).toNumber(),
+                hourFont,
                 WeatherModel.formatHourTag(sec.hour24),
                 Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER
             );
 
             if (sec.valid) {
                 // Weather icon at 0.575R
-                var fanU = r / 100;
-                if (fanU < 1) { fanU = 1; }
-                VectorIcons.drawWeatherIcon(
+                WeatherIcons.draw(
                     dc,
                     sec.condition,
                     cx + Math.round((r * 54) / 100 * cosC).toNumber(),
                     cy - Math.round((r * 54) / 100 * sinC).toNumber(),
-                    fanU,
                     isDayHour(sec.hour24, weather),
-                    pal,
-                    (isAlert && !pal.isMip) ? pal.dialRing : pal.panelBg,
-                    pal.textPrimary
+                    false,
+                    pal.isLight
                 );
 
                 // Sector temp at 0.46R
                 dc.setColor(pal.textPrimary, Graphics.COLOR_TRANSPARENT);
                 dc.drawText(
-                    cx + Math.round((r * 405) / 1000 * cosC).toNumber(),
-                    cy - Math.round((r * 405) / 1000 * sinC).toNumber(),
-                    Graphics.FONT_XTINY,
+                    cx + Math.round((r * 41) / 100 * cosC).toNumber(),
+                    cy - Math.round((r * 41) / 100 * sinC).toNumber(),
+                    tempFont,
                     TelemetryModel.formatTemp(sec.tempC, tempUnitMode),
                     Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER
                 );
