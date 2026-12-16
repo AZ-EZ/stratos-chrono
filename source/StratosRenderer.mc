@@ -15,10 +15,10 @@ class StratosRenderOpts {
     public var aodShowWeather as Boolean = true;
     // Configurable fields, by slot: 0-2 right column (top, middle, bottom), 3-4 left (middle, bottom),
     // 5 upper-left arc, 6 upper-right arc.
-    public var fieldType as Array<Number> = [1, 12, 2, 19, 21, 7, 14] as Array<Number>;
-    public var fieldSize as Array<Number> = [1, 1, 1, 1, 1, 1, 1] as Array<Number>;
-    public var fieldBold as Array<Boolean> = [false, false, false, false, false, false, false] as Array<Boolean>;
-    public var fieldColor as Array<Number> = [-1, -1, -1, -1, -1, -1, -1] as Array<Number>;
+    public var fieldType as Array<Number> = [1, 12, 2, 19, 21, 7, 14, -1] as Array<Number>;
+    public var fieldSize as Array<Number> = [1, 1, 1, 1, 1, 1, 1, 1] as Array<Number>;
+    public var fieldBold as Array<Boolean> = [false, false, false, false, false, false, false, false] as Array<Boolean>;
+    public var fieldColor as Array<Number> = [-1, -1, -1, -1, -1, -1, -1, -1] as Array<Number>;
     public var fd as FieldData = new FieldData();
     public var cx as Number = 0;
     public var cy as Number = 0;
@@ -70,7 +70,7 @@ class StratosRenderer {
         drawCornerBatteryArcs(dc, cx, cy, r, tel, pal, weather, opts);
 
         // 5. Upper-Center Machined Split-Bezel Chrono Aperture (HH:MM + Weekday Date)
-        drawTopChronoBridge(dc, cx, cy, r, nowInfo, opts.is24Hour, opts.showDigitalTime, pal);
+        drawTopChronoBridge(dc, cx, cy, r, nowInfo, pal, tel, weather, opts);
 
         // 6. Left Stage: Live Weather Nowcast & Circular Wind Compass (y <= cy + 0.09R)
         drawCurrentWeatherStage(dc, cx, cy, r, weather, pal, tel, opts);
@@ -670,9 +670,10 @@ class StratosRenderer {
         cy as Number,
         r as Number,
         nowInfo as Gregorian.Info,
-        is24Hour as Boolean,
-        showDigitalTime as Boolean,
-        pal as ThemePalette
+        pal as ThemePalette,
+        tel as TelemetryModel,
+        wx as WeatherModel,
+        opts as StratosRenderOpts
     ) as Void {
         var dayNames = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
         var monthNames = ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"];
@@ -684,7 +685,8 @@ class StratosRenderer {
         var dateFont = fitFont(dc, dateStr, (r * 66) / 100, (r * 17) / 100, [Graphics.FONT_TINY, Graphics.FONT_XTINY] as Array<Graphics.FontType>);
         dc.drawText(cx, cy - (r * 735) / 1000, dateFont, dateStr, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
 
-        if (showDigitalTime) {
+        var is24Hour = opts.is24Hour;
+        if (opts.fieldType[7] != 0) {
             var dispH = is24Hour ? nowInfo.hour : (nowInfo.hour % 12 == 0 ? 12 : nowInfo.hour % 12);
             var hh = dispH.format("%02d");
             var mm = nowInfo.min.format("%02d");
@@ -715,6 +717,10 @@ class StratosRenderer {
             dc.drawLine(boxX + boxW, boxY + boxH, boxX + boxW - tickL, boxY + boxH);
             dc.drawLine(boxX + boxW, boxY + boxH, boxX + boxW, boxY + boxH - tickL);
 
+            if (opts.fieldType[7] > 0) {
+                drawBoxField(dc, cx, boxY + boxH / 2, r, tel, wx, pal, opts);
+                return;
+            }
             // Big numeric digits, hours and minutes set either side of a drawn colon (tight, font-independent).
             var colonGap = (r * 4) / 100;
             if (colonGap < 4) { colonGap = 4; }
@@ -735,6 +741,61 @@ class StratosRenderer {
             dc.fillRectangle(cx - dot / 2, yc - dh / 4 - dot / 2, dot, dot);
             dc.fillRectangle(cx - dot / 2, yc + dh / 4 - dot / 2, dot, dot);
         }
+    }
+
+    //! The top box showing a data field instead of the time: glyph + value centred, as large as the box allows.
+    private static function drawBoxField(dc as Graphics.Dc, cx as Number, yc as Number, r as Number,
+            tel as TelemetryModel, wx as WeatherModel, pal as ThemePalette, opts as StratosRenderOpts) as Void {
+        var boxW = (r * 74) / 100;
+        var type = opts.fieldType[7];
+        if (type >= FieldData.COUNT) { return; }
+        var fd = opts.fd;
+        fd.compute(type, tel, wx, pal, opts);
+        var size = opts.fieldSize[7];
+        var custom = opts.fieldColor[7];
+        var maxH = (size == 0) ? (r * 17) / 100 : ((size == 2) ? (r * 30) / 100 : (r * 24) / 100);
+        var u = glyphUnit(r) + ((size == 0) ? 0 : 1);
+        var gw = 13 * u;
+        var gap = (r * 3) / 100;
+        if (gap < 3) { gap = 3; }
+        var avail = boxW - (r * 6) / 100 - gw - gap;
+        var steps = [Graphics.FONT_NUMBER_MEDIUM, Graphics.FONT_LARGE, Graphics.FONT_MEDIUM, Graphics.FONT_SMALL, Graphics.FONT_TINY, Graphics.FONT_XTINY] as Array<Graphics.FontType>;
+        var font = Graphics.FONT_XTINY;
+        var tw = 0;
+        for (var i = 0; i < steps.size(); i++) {
+            var f = steps[i];
+            // Number fonts only carry digits: use them only for purely numeric values.
+            if (i == 0 && !isNumeric(fd.text)) { continue; }
+            if (dc.getFontHeight(f) > maxH && i < steps.size() - 1) { continue; }
+            var w = dc.getTextWidthInPixels(fd.text, f) + (opts.fieldBold[7] ? 1 : 0);
+            if (w <= avail || i == steps.size() - 1) { font = f; tw = w; break; }
+        }
+        if (fd.trend != 99) { tw += 13 * u; }
+        var total = gw + gap + tw;
+        var gx = cx - total / 2 + gw / 2;
+        var iconCol = (custom >= 0) ? custom : ((fd.state >= 0) ? fd.state : pal.textSecondary);
+        var valCol = (custom >= 0) ? custom : ((fd.state >= 0 && fd.state != pal.accentGood && fd.state != pal.accentPrimary) ? fd.state : pal.textPrimary);
+        var accent = (custom >= 0) ? custom : ((fd.state >= 0) ? fd.state : pal.accentPrimary);
+        if (type == 24 || type == 27) { accent = (custom >= 0) ? custom : pal.solarArc; }
+        VectorIcons.dataGlyph(dc, type, gx, yc, u, iconCol, accent, pal.panelBg, fd.extra);
+        var tx = gx + gw / 2 + gap;
+        dc.setColor(valCol, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(tx, yc, font, fd.text, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+        if (opts.fieldBold[7]) {
+            dc.drawText(tx + 1, yc, font, fd.text, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+        }
+        if (fd.trend != 99) {
+            VectorIcons.trend(dc, tx + tw - (13 * u) / 2, yc, u, fd.trend, (fd.state >= 0) ? fd.state : ((custom >= 0) ? custom : pal.textSecondary));
+        }
+    }
+
+    private static function isNumeric(s as String) as Boolean {
+        var a = s.toCharArray();
+        for (var i = 0; i < a.size(); i++) {
+            var c = a[i];
+            if (!((c >= '0' && c <= '9') || c == '.' || c == '-' || c == ':')) { return false; }
+        }
+        return a.size() > 0;
     }
 
     //! Left stage: weather icon + big temperature at -0.12R, one configurable field at +0.10R.

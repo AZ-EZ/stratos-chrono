@@ -61,6 +61,7 @@
     <string id="FT23">Weather: chance of rain</string>
     <string id="FT27">Weather: UV index</string>
     <string id="FT24">Next sunrise / sunset</string>
+    <string id="FTm1">Digital time</string>
     <string id="FS0">Small</string>
     <string id="FS1">Medium</string>
     <string id="FS2">Large</string>
@@ -105,5 +106,9 @@
     <string id="F6SizeTitle">Field 5: size</string>
     <string id="F6BoldTitle">Field 5: bold</string>
     <string id="F6ColorTitle">Field 5: colour</string>
+    <string id="F7Title">Top box (under the date)</string>
+    <string id="F7SizeTitle">Top box (under the date): size</string>
+    <string id="F7BoldTitle">Top box (under the date): bold</string>
+    <string id="F7ColorTitle">Top box (under the date): colour</string>
 <!-- FIELDS END -->
 </resources>

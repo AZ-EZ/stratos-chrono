@@ -38,5 +38,9 @@
     <property id="F6Size" type="number">1</property>
     <property id="F6Bold" type="boolean">false</property>
     <property id="F6Color" type="number">-1</property>
+    <property id="F7Type" type="number">-1</property>
+    <property id="F7Size" type="number">1</property>
+    <property id="F7Bold" type="boolean">false</property>
+    <property id="F7Color" type="number">-1</property>
 <!-- FIELDS END -->
 </properties>

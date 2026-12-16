@@ -58,16 +58,20 @@ class StratosView extends WatchUi.WatchFace {
         migrateLayout();
 
         // Configurable fields: type, size, bold and colour for each of the 7 slots (2 and 4 retired in 1.1.3).
-        var defaults = [1, 2, 12, 21, 21, 7, 14];
-        for (var i = 0; i < 7; i++) {
+        // Slot 7 is the top box: -1 digital time, 0 off, or any field (1.2.4; replaces the ShowDigitalTime switch).
+        var defaults = [1, 2, 12, 21, 21, 7, 14, -1];
+        for (var i = 0; i < 8; i++) {
             var t = readNumberProp("F" + i + "Type", defaults[i]);
-            _renderOpts.fieldType[i] = (t >= 0 && t < FieldData.COUNT) ? t : defaults[i];
+            var lo = (i == 7) ? -1 : 0;
+            _renderOpts.fieldType[i] = (t >= lo && t < FieldData.COUNT) ? t : defaults[i];
             var z = readNumberProp("F" + i + "Size", 1);
             _renderOpts.fieldSize[i] = (z >= 0 && z <= 2) ? z : 1;
             _renderOpts.fieldBold[i] = readBoolProp("F" + i + "Bold", false);
             var c = readNumberProp("F" + i + "Color", -1);
             _renderOpts.fieldColor[i] = (c >= 0 && c <= 0xFFFFFF) ? c : -1;
         }
+        // Someone who had switched the time box off keeps it off.
+        if (!_showDigitalTime && _renderOpts.fieldType[7] == -1) { _renderOpts.fieldType[7] = 0; }
     }
 
     //! New backup weather arrived: read it on the next draw.

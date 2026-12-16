@@ -22,7 +22,9 @@ SLOTS = [  # (slot, setting title, default type, shown in settings)
     (2, "(retired) right, third row", 12, False),
     (3, "Field 3: left, under the weather", 21, True), (4, "(retired) left, third row", 21, False),
     (5, "Field 4: upper left (with arc gauge)", 7, True), (6, "Field 5: upper right (with arc gauge)", 14, True),
+    (7, "Top box (under the date)", -1, True),
 ]
+TOP_EXTRA = [(-1, "Digital time")]  # slot 7 only: the box can show the time, any field, or nothing (Off)
 SIZES = [(0, "Small"), (1, "Medium"), (2, "Large")]
 COLORS = [(-1, "Auto (theme, alerts in colour)"), (0xFFFFFF, "White"), (0xAAAAAA, "Silver"), (0xFF5555, "Red"),
           (0xFFAA00, "Orange"), (0xFFFF55, "Yellow"), (0x55FF55, "Green"), (0x55FFAA, "Mint"),
@@ -39,6 +41,7 @@ def replace_block(path, block, closing_tag):
 strings, settings, props = [], [], []
 for i, label in TYPES:
     strings.append(f'    <string id="FT{i}">{label}</string>')
+strings.append('    <string id="FTm1">Digital time</string>')
 for i, label in SIZES:
     strings.append(f'    <string id="FS{i}">{label}</string>')
 for k, (v, label) in enumerate(COLORS):
@@ -55,7 +58,8 @@ for slot, title, default, shown in SLOTS:
               f'    <property id="F{slot}Color" type="number">-1</property>']
     if not shown:
         continue
-    ent = "".join(f'<listEntry value="{i}">@Strings.FT{i}</listEntry>' for i, _ in TYPES)
+    types = (TOP_EXTRA + TYPES) if slot == 7 else TYPES
+    ent = "".join(f'<listEntry value="{i}">@Strings.FT{"m1" if i < 0 else i}</listEntry>' for i, _ in types)
     settings.append(f'    <setting propertyKey="@Properties.F{slot}Type" title="@Strings.F{slot}Title"><settingConfig type="list">{ent}</settingConfig></setting>')
     ent = "".join(f'<listEntry value="{i}">@Strings.FS{i}</listEntry>' for i, _ in SIZES)
     settings.append(f'    <setting propertyKey="@Properties.F{slot}Size" title="@Strings.F{slot}SizeTitle"><settingConfig type="list">{ent}</settingConfig></setting>')
