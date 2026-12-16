@@ -86,8 +86,8 @@ class StratosRenderer {
         var hourAngle = Math.toRadians(90.0 - (hour12 * 30.0)).toFloat();
         var minAngle = Math.toRadians(90.0 - (minF * 6.0)).toFloat();
 
-        drawOpenworkDauphineHand(dc, cx, cy, r, hourAngle, 0.54f, 0.044f, pal);
-        drawOpenworkDauphineHand(dc, cx, cy, r, minAngle, 0.77f, 0.035f, pal);
+        drawOpenworkDauphineHand(dc, cx, cy, r, hourAngle, 0.54f, 0.058f, pal);
+        drawOpenworkDauphineHand(dc, cx, cy, r, minAngle, 0.77f, 0.045f, pal);
 
         // 10. Peripheral Diamond Seconds Cursor along 0.845R track (never occludes dial data!)
         if (opts.showSeconds) {
@@ -182,8 +182,8 @@ class StratosRenderer {
         // Open-rail AOD hands with dimmed lume spearhead tips
         var hour12 = (nowInfo.hour % 12).toFloat() + (nowInfo.min.toFloat() / 60.0);
         var minF = nowInfo.min.toFloat();
-        drawAodLumeHand(dc, cx, cy, r, Math.toRadians(90.0 - (hour12 * 30.0)).toFloat(), 0.54f, 0.044f, 0x64748B, 0x334155);
-        drawAodLumeHand(dc, cx, cy, r, Math.toRadians(90.0 - (minF * 6.0)).toFloat(), 0.77f, 0.035f, 0x94A3B8, 0x475569);
+        drawAodLumeHand(dc, cx, cy, r, Math.toRadians(90.0 - (hour12 * 30.0)).toFloat(), 0.54f, 0.058f, 0x64748B, 0x334155);
+        drawAodLumeHand(dc, cx, cy, r, Math.toRadians(90.0 - (minF * 6.0)).toFloat(), 0.77f, 0.045f, 0x94A3B8, 0x475569);
 
         dc.setColor(0x64748B, Graphics.COLOR_TRANSPARENT);
         dc.drawCircle(cx, cy, 4);
@@ -795,7 +795,7 @@ class StratosRenderer {
     ) as Void {
         var len = r * lengthFrac;
         var hw = r * halfWidthFrac;
-        if (hw < 3.0) { hw = 3.0; }
+        if (hw < 4.0) { hw = 4.0; }
 
         var ux = Math.cos(angleRad);
         var uy = -Math.sin(angleRad);
@@ -804,7 +804,7 @@ class StratosRenderer {
 
         var baseD = r * 0.08;
         var shD = len * 0.85;
-        var railStroke = (r >= 180) ? 2 : 1;
+        var railStroke = (r >= 180) ? 4 : 2;
 
         var pBLeftX = cx + Math.round(baseD * ux - (hw * 0.55) * rx).toNumber();
         var pBLeftY = cy + Math.round(baseD * uy - (hw * 0.55) * ry).toNumber();
