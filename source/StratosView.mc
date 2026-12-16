@@ -26,6 +26,7 @@ class StratosView extends WatchUi.WatchFace {
     private var _hasPrevSecPip as Boolean = false;
     private var _prevSecPx as Number = 0;
     private var _prevSecPy as Number = 0;
+    private var _prevSec as Number = 0;
 
     private var _weather as WeatherModel;
     private var _telemetry as TelemetryModel;
@@ -178,6 +179,7 @@ class StratosView extends WatchUi.WatchFace {
             var secAngle = Math.toRadians(90.0 - (nowInfo.sec.toFloat() * 6.0));
             _prevSecPx = cx + Math.round(pipR * Math.cos(secAngle)).toNumber();
             _prevSecPy = cy - Math.round(pipR * Math.sin(secAngle)).toNumber();
+            _prevSec = nowInfo.sec;
             _hasPrevSecPip = true;
         }
     }
@@ -207,6 +209,7 @@ class StratosView extends WatchUi.WatchFace {
             dc.setColor(pal.dialRing, Graphics.COLOR_TRANSPARENT);
             dc.setPenWidth(1);
             dc.drawCircle(cx, cy, pipR);
+            StratosRenderer.drawNumeralNear(dc, cx, cy, r, _prevSec, pal);
         }
 
         var nowInfo = Gregorian.info(Time.now(), Time.FORMAT_SHORT);
@@ -217,8 +220,10 @@ class StratosView extends WatchUi.WatchFace {
         dc.setClip(px - 3, py - 3, 7, 7);
         dc.setColor(pal.bg, pal.bg);
         dc.clear();
+        StratosRenderer.drawNumeralNear(dc, cx, cy, r, nowInfo.sec, pal);
         StratosRenderer.drawSecondCursor(dc, cx, cy, r, secAngle, pal);
         dc.clearClip();
+        _prevSec = nowInfo.sec;
 
         _prevSecPx = px;
         _prevSecPy = py;

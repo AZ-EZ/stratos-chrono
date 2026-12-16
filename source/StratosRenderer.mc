@@ -198,15 +198,18 @@ class StratosRenderer {
         weather as WeatherModel,
         pal as ThemePalette
     ) as Void {
-        dc.setColor(pal.border, Graphics.COLOR_TRANSPARENT);
-        dc.setPenWidth(1);
-        dc.drawCircle(cx, cy, (r * 89) / 100);
-
         for (var i = 0; i < 60; i++) {
             var a = Math.toRadians(90.0 - (i * 6.0));
             var cosA = Math.cos(a);
             var sinA = Math.sin(a);
             if (i % 5 == 0) {
+                // Hour positions carry numerals (drawn below) instead of tick marks.
+                continue;
+            }
+            if (i % 5 == 1 || i % 5 == 4) {
+                continue;
+            }
+            if (false) {
                 var isCardinal = (i % 15 == 0);
                 var rIn = (r * (isCardinal ? 87 : 89)) / 100;
                 var rOut = (r * 95) / 100;
@@ -238,6 +241,10 @@ class StratosRenderer {
             }
         }
 
+        for (var hr = 1; hr <= 12; hr++) {
+            drawNumeral(dc, cx, cy, r, hr, pal);
+        }
+
         // Unified Top Solar Horizon Arc (128° clockwise to 52° at 0.97R) with sunrise/sunset ticks
         var solarR = (r * 97) / 100;
         dc.setColor(pal.border, Graphics.COLOR_TRANSPARENT);
@@ -266,11 +273,58 @@ class StratosRenderer {
             dc.setPenWidth(r >= 180 ? 3 : 2);
             dc.drawArc(cx, cy, solarR, Graphics.ARC_CLOCKWISE, 128, Math.round(pipDeg).toNumber());
         }
+        // The sun (by day) or a crescent moon (by night) rides the arc, just inside the line so its rays stay on screen.
         var pipRad = Math.toRadians(pipDeg);
-        var px = cx + Math.round(solarR * Math.cos(pipRad)).toNumber();
-        var py = cy - Math.round(solarR * Math.sin(pipRad)).toNumber();
-        dc.setColor(activeCol, Graphics.COLOR_TRANSPARENT);
-        dc.fillCircle(px, py, r >= 180 ? 4 : 3);
+        var iconR = (r * 955) / 1000;
+        var px = cx + Math.round(iconR * Math.cos(pipRad)).toNumber();
+        var py = cy - Math.round(iconR * Math.sin(pipRad)).toNumber();
+        drawSkyBody(dc, px, py, r, weather.isDaylight, pal);
+    }
+
+    //! Small sun (disc + 8 rays) or crescent moon for the daylight arc.
+    private static function drawSkyBody(dc as Graphics.Dc, px as Number, py as Number, r as Number, day as Boolean, pal as ThemePalette) as Void {
+        var disc = (r * 25) / 1000;
+        if (disc < 3) { disc = 3; }
+        // dark ring so the icon separates from the arc line and the numerals
+        dc.setColor(pal.bg, Graphics.COLOR_TRANSPARENT);
+        dc.fillCircle(px, py, disc + (day ? 4 : 2));
+        if (day) {
+            dc.setColor(pal.solarArc, Graphics.COLOR_TRANSPARENT);
+            dc.setPenWidth((r >= 180) ? 2 : 1);
+            var r0 = disc + 2;
+            var r1 = disc + ((r >= 180) ? 6 : 4);
+            for (var k = 0; k < 8; k++) {
+                var a = Math.toRadians(k * 45.0);
+                var ca = Math.cos(a);
+                var sa = Math.sin(a);
+                dc.drawLine(px + Math.round(r0 * ca).toNumber(), py - Math.round(r0 * sa).toNumber(),
+                            px + Math.round(r1 * ca).toNumber(), py - Math.round(r1 * sa).toNumber());
+            }
+            dc.setPenWidth(1);
+            dc.fillCircle(px, py, disc);
+        } else {
+            var moon = pal.isLight ? 0xB7860B : (pal.isMip ? 0xFFFFAA : 0xFFF2B0);
+            dc.setColor(moon, Graphics.COLOR_TRANSPARENT);
+            dc.fillCircle(px, py, disc + 1);
+            dc.setColor(pal.bg, Graphics.COLOR_TRANSPARENT);
+            dc.fillCircle(px + (disc * 2) / 3, py - (disc * 2) / 3, disc);
+        }
+    }
+
+    //! One hour numeral (1..12) at 0.90R; 12, 3, 6 and 9 in the accent colour.
+    static function drawNumeral(dc as Graphics.Dc, cx as Number, cy as Number, r as Number, hr as Number, pal as ThemePalette) as Void {
+        var a = Math.toRadians(90.0 - hr * 30.0);
+        var nr = (r * 90) / 100;
+        var x = cx + Math.round(nr * Math.cos(a)).toNumber();
+        var y = cy - Math.round(nr * Math.sin(a)).toNumber();
+        dc.setColor((hr % 3 == 0) ? pal.accentPrimary : pal.tickMajor, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(x, y, Graphics.FONT_XTINY, hr.toString(), Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+    }
+
+    //! Repaints the numeral nearest a seconds position (for the 1 Hz partial update, which clears a small box).
+    static function drawNumeralNear(dc as Graphics.Dc, cx as Number, cy as Number, r as Number, sec as Number, pal as ThemePalette) as Void {
+        var hr = ((sec + 2) / 5) % 12;
+        drawNumeral(dc, cx, cy, r, (hr == 0) ? 12 : hr, pal);
     }
 
     //! Largest system font whose height is at most maxH pixels (system font sizes differ a lot between watches).
@@ -817,32 +871,21 @@ class StratosRenderer {
         var pTipX = cx + Math.round(len * ux).toNumber();
         var pTipY = cy + Math.round(len * uy).toNumber();
 
-        // Crisp slim faceted openwork rails (no bulky slabs covering telemetry!)
-        dc.setPenWidth(railStroke);
-        dc.setColor(pal.handLight, Graphics.COLOR_TRANSPARENT);
-        dc.drawLine(pBLeftX, pBLeftY, pSLeftX, pSLeftY);
-        dc.drawLine(pBLeftX, pBLeftY, pBRightX, pBRightY);
-
-        dc.setColor(pal.handShadow, Graphics.COLOR_TRANSPARENT);
-        dc.drawLine(pBRightX, pBRightY, pSRightX, pSRightY);
-        if (r >= 180) {
-            dc.setColor(pal.handLight, Graphics.COLOR_TRANSPARENT);
-            dc.setPenWidth(1);
-            dc.drawLine(pBRightX, pBRightY, pSRightX, pSRightY);
+        // Openwork rails: a dark casing first (contrast in any light, over any background), then the light rail.
+        var casing = pal.isLight ? 0xFFFFFF : 0x000000;
+        var pts = [pBLeftX, pBLeftY, pSLeftX, pSLeftY, pBLeftX, pBLeftY, pBRightX, pBRightY,
+                   pBRightX, pBRightY, pSRightX, pSRightY, pSLeftX, pSLeftY, pTipX, pTipY, pSRightX, pSRightY, pTipX, pTipY];
+        dc.setColor(casing, Graphics.COLOR_TRANSPARENT);
+        dc.setPenWidth(railStroke + ((r >= 180) ? 4 : 2));
+        for (var q = 0; q < pts.size(); q += 4) {
+            dc.drawLine(pts[q], pts[q + 1], pts[q + 2], pts[q + 3]);
         }
-
-        // Hollow faceted arrowhead frame (100% transparent interior so telemetry at 0.45R never blurs)
         dc.setColor(pal.handLight, Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(railStroke);
-        dc.drawLine(pSLeftX, pSLeftY, pTipX, pTipY);
-
-        dc.setColor(pal.handShadow, Graphics.COLOR_TRANSPARENT);
-        dc.drawLine(pSRightX, pSRightY, pTipX, pTipY);
-        if (r >= 180) {
-            dc.setColor(pal.handLight, Graphics.COLOR_TRANSPARENT);
-            dc.setPenWidth(1);
-            dc.drawLine(pSRightX, pSRightY, pTipX, pTipY);
+        for (var q = 0; q < pts.size(); q += 4) {
+            dc.drawLine(pts[q], pts[q + 1], pts[q + 2], pts[q + 3]);
         }
+        dc.setPenWidth(1);
 
         // Tiny precision luminous extreme tip (0.93L..1.00L)
         var lumeTip = [
