@@ -121,19 +121,21 @@ class Art:
     # ---- motifs ----------------------------------------------------------------------------
     def cloud(self, x, y, s=1.0, body="cloud", sep=True):
         m = self.mask()
-        self.rrect(m, x - 19 * s, y + 2 * s, x + 19 * s, y + 11 * s, 4.5 * s)
-        self.circle(m, x - 3 * s, y - 2 * s, 9.5 * s)
+        # Full cumulus: wide flat base, big central dome, two shoulder domes (fills the icon box like WOP's).
+        self.rrect(m, x - 21 * s, y + 1 * s, x + 21 * s, y + 11.5 * s, 5.2 * s)
+        self.circle(m, x - 2.5 * s, y - 2.5 * s, 10.8 * s)
+        self.circle(m, x - 13 * s, y + 3 * s, 6.5 * s)
         if not self.small:
-            self.circle(m, x + 9 * s, y + 1.5 * s, 6 * s)
+            self.circle(m, x + 10.5 * s, y + 1 * s, 7.4 * s)
         else:
-            self.circle(m, x + 9 * s, y + 2.5 * s, 5.5 * s)
+            self.circle(m, x + 10 * s, y + 2 * s, 7 * s)
         if sep:
             self.cut(m, 1.4)
         self.paint(m, body)
         if body == "cloud":
             # Darker base band gives the cloud weight (one flat band on MIP).
             band = self.mask()
-            self.rrect(band, x - 19 * s, y + (9.2 if not self.mip else 9.0) * s, x + 19 * s, y + 11 * s, 2.4 * s)
+            self.rrect(band, x - 21 * s, y + (9.8 if not self.mip else 9.6) * s, x + 21 * s, y + 11.5 * s, 2.4 * s)
             band = ImageChops.multiply(band, m)
             self.paint(band, "cloud_base")
         return m
