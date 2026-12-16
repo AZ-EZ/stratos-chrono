@@ -32,17 +32,17 @@ def sizes(screen):
 # ---- colours -------------------------------------------------------------------------------
 # Each entry: (top, bottom) gradient for AMOLED, flat colour for MIP is taken from the MIP table.
 AMOLED_D = {
-    "cloud": ("#FFFFFF", "#E6EDF6"), "cloud_base": "#BCCADB", "cloud_rear": ("#D3DCE7", "#B3C0CF"),
-    "cloud_dark": ("#D9E0E9", "#A6B4C4"), "sun": ("#FFF35C", "#FFC000"), "sun_tick": "#FFB000",
+    "cloud": ("#FFFFFF", "#F1F5FA"), "cloud_base": "#DCE4EE", "cloud_rear": ("#D3DCE7", "#B3C0CF"),
+    "cloud_dark": ("#E2E8EF", "#B8C4D2"), "sun": ("#FFF35C", "#FFC000"), "sun_tick": "#FFB000",
     "moon": ("#FFF6C8", "#E8CF74"), "spark": "#FFFFFF", "rain": "#3FC0FF", "rain_heavy": "#1E90FF",
     "bolt": ("#FFF04A", "#FFB000"), "snow": "#FFFFFF", "fog": ("#FFFFFF", "#D2DAE4"), "wind": "#F0FAFF",
-    "wind_tip": "#7FD4FF", "unknown": "#A9B4C2", "halo": "#000000",
+    "wind_tip": "#7FD4FF", "unknown": "#FFFFFF", "halo": "#000000",
 }
 MIP_D = {
     "cloud": "#FFFFFF", "cloud_base": "#AAAAAA", "cloud_rear": "#AAAAAA", "cloud_dark": "#AAAAAA",
     "sun": "#FFFF00", "sun_tick": "#FFAA00", "moon": "#FFFFAA", "spark": "#FFFFFF", "rain": "#55AAFF",
     "rain_heavy": "#00AAFF", "bolt": "#FFFF00", "snow": "#FFFFFF", "fog": "#FFFFFF", "wind": "#FFFFFF",
-    "wind_tip": "#55FFFF", "unknown": "#AAAAAA", "halo": "#000000",
+    "wind_tip": "#55FFFF", "unknown": "#FFFFFF", "halo": "#000000",
 }
 AMOLED_L = {
     "cloud": ("#E2E8F0", "#A3B1C4"), "cloud_base": "#7C8BA0", "cloud_rear": ("#A9B6C8", "#8392A8"),
@@ -133,7 +133,7 @@ class Art:
         if body == "cloud":
             # Darker base band gives the cloud weight (one flat band on MIP).
             band = self.mask()
-            self.rrect(band, x - 19 * s, y + (8.6 if not self.mip else 8.0) * s, x + 19 * s, y + 11 * s, 2.4 * s)
+            self.rrect(band, x - 19 * s, y + (9.2 if not self.mip else 9.0) * s, x + 19 * s, y + 11 * s, 2.4 * s)
             band = ImageChops.multiply(band, m)
             self.paint(band, "cloud_base")
         return m
@@ -317,7 +317,7 @@ def main():
             for size, (w, h) in sizes(screen).items():
                 for k, name in enumerate(KINDS):
                     art = draw(k, w, h, colors, mip, size == "F")
-                    im = bottom_align(art.finish(halo=True), w, h)
+                    im = bottom_align(art.finish(halo=(theme == "L")), w, h)
                     fn = f"wx_{name}_{size.lower()}_{theme.lower()}.png"
                     im.save(out / fn, optimize=True)
                     attrs = f'id="Wx{size}{theme}{k}" filename="{fn}" dithering="none"'

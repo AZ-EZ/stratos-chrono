@@ -292,7 +292,29 @@ class StratosRenderer {
 
     //! Visible digit height of a font (number fonts carry large empty margins above and below the digits).
     static function digitHeight(font as Graphics.FontType) as Number {
-        return (Graphics.getFontAscent(font) * 80) / 100;
+        return (Graphics.getFontAscent(font) * 70) / 100;
+    }
+
+    //! Width of text drawn with tightened spacing (numeric fonts carry wide side bearings).
+    static function tightWidth(dc as Graphics.Dc, text as String, font as Graphics.FontType) as Number {
+        var w = 0;
+        for (var i = 0; i < text.length(); i++) {
+            w += (dc.getTextWidthInPixels(text.substring(i, i + 1), font) * 84) / 100;
+        }
+        return w;
+    }
+
+    //! Draws text one character at a time with tightened spacing, starting at xLeft; returns the width used.
+    static function drawTight(dc as Graphics.Dc, xLeft as Number, y as Number, font as Graphics.FontType, text as String) as Number {
+        var x = xLeft;
+        for (var i = 0; i < text.length(); i++) {
+            var ch = text.substring(i, i + 1);
+            var cw = dc.getTextWidthInPixels(ch, font);
+            var adv = (cw * 84) / 100;
+            dc.drawText(x + adv / 2, y, font, ch, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+            x += adv;
+        }
+        return x - xLeft;
     }
 
     //! Largest numeric font whose digits are at most maxDigit tall and in which `text` is at most maxW wide.
@@ -300,7 +322,7 @@ class StratosRenderer {
         var fonts = [Graphics.FONT_NUMBER_MEDIUM, Graphics.FONT_NUMBER_MILD, Graphics.FONT_LARGE, Graphics.FONT_MEDIUM,
                      Graphics.FONT_SMALL, Graphics.FONT_TINY] as Array<Graphics.FontType>;
         for (var i = 0; i < fonts.size(); i++) {
-            if (digitHeight(fonts[i]) <= maxDigit && dc.getTextWidthInPixels(text, fonts[i]) <= maxW) { return fonts[i]; }
+            if (digitHeight(fonts[i]) <= maxDigit && tightWidth(dc, text, fonts[i]) <= maxW) { return fonts[i]; }
         }
         return Graphics.FONT_TINY;
     }
@@ -343,7 +365,7 @@ class StratosRenderer {
         // the whole field slides left by any overflow.
         var maxRight = 0;
         if (slot == 5) {
-            maxRight = opts.cx - (r * 34) / 100;
+            maxRight = opts.cx - (r * 39) / 100;
         } else {
             var dy = (y - opts.cy).toFloat();
             var edge = (r * 70) / 100;
@@ -398,7 +420,7 @@ class StratosRenderer {
         // Left gauge runs 162 -> 122 deg (clockwise), right 18 -> 58 deg (counter-clockwise): both fill upward.
         var lowEnd = [162, 18];
         var highEnd = [122, 58];
-        var gxs = [cx - (r * 56) / 100, cx + (r * 44) / 100];
+        var gxs = [cx - (r * 60) / 100, cx + (r * 46) / 100];
         var gy = cy - (r * 34) / 100;
         for (var k = 0; k < 2; k++) {
             var slot = 5 + k;
@@ -463,16 +485,16 @@ class StratosRenderer {
 
         dc.setColor(pal.accentPrimary, Graphics.COLOR_TRANSPARENT);
         var dateFont = fitFont(dc, dateStr, (r * 66) / 100, (r * 17) / 100, [Graphics.FONT_TINY, Graphics.FONT_XTINY] as Array<Graphics.FontType>);
-        dc.drawText(cx, cy - (r * 72) / 100, dateFont, dateStr, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
+        dc.drawText(cx, cy - (r * 735) / 1000, dateFont, dateStr, Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER);
 
         if (showDigitalTime) {
             var dispH = is24Hour ? nowInfo.hour : (nowInfo.hour % 12 == 0 ? 12 : nowInfo.hour % 12);
             var hh = dispH.format("%02d");
             var mm = nowInfo.min.format("%02d");
-            var boxW = (r * 64) / 100;
-            var boxH = (r * 30) / 100;
+            var boxW = (r * 74) / 100;
+            var boxH = (r * 32) / 100;
             var boxX = cx - (boxW / 2);
-            var boxY = cy - (r * 62) / 100;
+            var boxY = cy - (r * 64) / 100;
 
             dc.setColor(pal.panelBg, Graphics.COLOR_TRANSPARENT);
             dc.fillRectangle(boxX, boxY, boxW, boxH);
@@ -499,11 +521,17 @@ class StratosRenderer {
             // Big numeric digits, hours and minutes set either side of a drawn colon (tight, font-independent).
             var colonGap = (r * 4) / 100;
             if (colonGap < 4) { colonGap = 4; }
-            var timeFont = numberFont(dc, "00", (r * 21) / 100, (boxW - 2 * colonGap - (r * 6) / 100) / 2);
+            var timeFont = numberFont(dc, "00", (r * 27) / 100, (boxW - 2 * colonGap - (r * 4) / 100) / 2);
             var yc = boxY + (boxH / 2);
             dc.setColor(pal.textPrimary, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(cx - colonGap, yc, timeFont, hh, Graphics.TEXT_JUSTIFY_RIGHT | Graphics.TEXT_JUSTIFY_VCENTER);
-            dc.drawText(cx + colonGap, yc, timeFont, mm, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+            var hw = tightWidth(dc, hh, timeFont);
+            drawTight(dc, cx - colonGap - hw, yc, timeFont, hh);
+            drawTight(dc, cx + colonGap, yc, timeFont, mm);
+            if (r >= 180) {
+                // AMOLED number fonts are thin: a second pass one pixel over gives a heavier stroke.
+                drawTight(dc, cx - colonGap - hw + 1, yc, timeFont, hh);
+                drawTight(dc, cx + colonGap + 1, yc, timeFont, mm);
+            }
             var dot = (r * 3) / 100;
             if (dot < 2) { dot = 2; }
             var dh = digitHeight(timeFont);
@@ -558,12 +586,12 @@ class StratosRenderer {
             var ring = (r * 25) / 1000;
             if (ring < 2) { ring = 2; }
             var maxW = (cx - (r * 8) / 100) - tx - 3 * ring;
-            var tf = numberFont(dc, t, (r * 18) / 100, maxW);
+            var tf = numberFont(dc, t, (r * 21) / 100, maxW);
             dc.setColor(pal.textPrimary, Graphics.COLOR_TRANSPARENT);
-            dc.drawText(tx, row1Y, tf, t, Graphics.TEXT_JUSTIFY_LEFT | Graphics.TEXT_JUSTIFY_VCENTER);
+            var tw = drawTight(dc, tx, row1Y, tf, t);
             var dh = digitHeight(tf);
             dc.setPenWidth((r >= 180) ? 3 : 2);
-            dc.drawCircle(tx + dc.getTextWidthInPixels(t, tf) + ring + 2, row1Y - dh / 2 + ring, ring);
+            dc.drawCircle(tx + tw + ring + 2, row1Y - dh / 2 + ring, ring);
             dc.setPenWidth(1);
         }
 
@@ -657,8 +685,8 @@ class StratosRenderer {
             // Hour tag at 0.685R
             dc.setColor(isAlert ? pal.accentAlert : pal.textSecondary, Graphics.COLOR_TRANSPARENT);
             dc.drawText(
-                cx + Math.round((r * 695) / 1000 * cosC).toNumber(),
-                cy - Math.round((r * 695) / 1000 * sinC).toNumber(),
+                cx + Math.round((r * 67) / 100 * cosC).toNumber(),
+                cy - Math.round((r * 67) / 100 * sinC).toNumber(),
                 hourFont,
                 WeatherModel.formatHourTag(sec.hour24),
                 Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER
@@ -669,8 +697,8 @@ class StratosRenderer {
                 WeatherIcons.draw(
                     dc,
                     sec.condition,
-                    cx + Math.round((r * 54) / 100 * cosC).toNumber(),
-                    cy - Math.round((r * 54) / 100 * sinC).toNumber(),
+                    cx + Math.round((r * 53) / 100 * cosC).toNumber(),
+                    cy - Math.round((r * 53) / 100 * sinC).toNumber(),
                     isDayHour(sec.hour24, weather),
                     false,
                     pal.isLight
@@ -679,8 +707,8 @@ class StratosRenderer {
                 // Sector temp at 0.46R
                 dc.setColor(pal.textPrimary, Graphics.COLOR_TRANSPARENT);
                 dc.drawText(
-                    cx + Math.round((r * 41) / 100 * cosC).toNumber(),
-                    cy - Math.round((r * 41) / 100 * sinC).toNumber(),
+                    cx + Math.round((r * 40) / 100 * cosC).toNumber(),
+                    cy - Math.round((r * 40) / 100 * sinC).toNumber(),
                     tempFont,
                     TelemetryModel.formatTemp(sec.tempC, tempUnitMode),
                     Graphics.TEXT_JUSTIFY_CENTER | Graphics.TEXT_JUSTIFY_VCENTER
